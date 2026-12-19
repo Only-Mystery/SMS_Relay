@@ -380,6 +380,8 @@ object ConfigJsonCodec {
         obj.put("dedupeWindowSeconds", settings.dedupeWindowSeconds)
         obj.put("themeMode", settings.themeMode.name)
         obj.put("screenOffKeepAlive", settings.screenOffKeepAlive)
+        obj.put("sim1Alias", settings.sim1Alias)
+        obj.put("sim2Alias", settings.sim2Alias)
         return obj
     }
 
@@ -400,7 +402,9 @@ object ConfigJsonCodec {
         dedupeWindowSeconds = obj.optInt("dedupeWindowSeconds", AppSettings.DEFAULT_DEDUPE_WINDOW_SECONDS)
             .coerceIn(0, 60),
         themeMode = ThemeMode.fromNameOrDefault(obj.optStringOrNull("themeMode")),
-        screenOffKeepAlive = obj.optBoolean("screenOffKeepAlive", true)
+        screenOffKeepAlive = obj.optBoolean("screenOffKeepAlive", true),
+        sim1Alias = obj.optCleanString("sim1Alias"),
+        sim2Alias = obj.optCleanString("sim2Alias")
     )
 
     fun encodeBundle(bundle: ConfigBundle, redactSecrets: Boolean = false): String {

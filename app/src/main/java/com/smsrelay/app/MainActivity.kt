@@ -218,6 +218,7 @@ private fun SmsRelayApp(
     if (showSettings) {
         SettingsScreen(
             settings = settings,
+            simSlots = healthReport?.simSlots.orEmpty(),
             onBack = { showSettings = false },
             onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
             onClearLogs = { viewModel.clearLogs() },
@@ -455,6 +456,8 @@ private fun SmsRelayApp(
         RuleEditorSheet(
             existing = editingRule,
             availableChannels = channels,
+            sim1Alias = settings.sim1Alias,
+            sim2Alias = settings.sim2Alias,
             onSave = { rule ->
                 viewModel.saveRule(rule) {
                     showRuleEditor = false

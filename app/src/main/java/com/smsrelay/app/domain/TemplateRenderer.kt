@@ -41,7 +41,9 @@ object TemplateRenderer {
         }
     }
 
-    fun formatSimLabel(event: RelayEvent): String {
+    fun formatSimLabel(event: RelayEvent, settings: AppSettings? = null): String {
+        val customAlias = settings?.simAliasForSlot(event.simSlot).orEmpty()
+        if (customAlias.isNotEmpty()) return customAlias
         if (event.simLabel.isNotBlank()) return event.simLabel.trim()
         return when (event.simSlot) {
             ForwardRule.SIM_SLOT_1 -> "SIM 1"
@@ -55,12 +57,13 @@ object TemplateRenderer {
         formattedTitle: String = "",
         formattedContent: String = "",
         deviceAlias: String = "",
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        settings: AppSettings? = null
     ): Map<String, String> {
         val effectiveDevice = event.deviceAlias.ifBlank { deviceAlias }.trim()
         val effectiveTitle = formattedTitle.ifBlank { buildTitle(event, effectiveDevice) }
         val effectiveContent = formattedContent.ifBlank { event.content }
-        val simText = formatSimLabel(event)
+        val simText = formatSimLabel(event, settings)
         val batteryText = event.batteryLevel?.let { "$it%" }.orEmpty()
         return mapOf(
             "title" to effectiveTitle,
@@ -85,7 +88,8 @@ object TemplateRenderer {
         val replacements = buildReplacements(
             event = event,
             deviceAlias = settings.deviceAlias,
-            zoneId = zoneId
+            zoneId = zoneId,
+            settings = settings
         )
 
         val substitutedLines = template.replace("\r\n", "\n").split('\n').mapNotNull { rawLine ->

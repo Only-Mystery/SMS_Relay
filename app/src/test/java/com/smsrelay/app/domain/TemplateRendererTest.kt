@@ -90,4 +90,26 @@ class TemplateRendererTest {
         assertEquals("[备用机] 短信 · 10086", TemplateRenderer.buildTitle(smsEvent, "备用机"))
         assertEquals("[备用机] 低电量 · 12%", TemplateRenderer.buildTitle(batteryEvent, "备用机"))
     }
+
+    @Test
+    fun `custom sim alias overrides raw carrier label and falls back when blank`() {
+        val event = RelayEvent(
+            id = "e3",
+            type = EventType.SMS,
+            title = "银行短信",
+            content = "验证码 654321",
+            sender = "95555",
+            simSlot = 1,
+            simLabel = "SIM 2 · 中国联通",
+            timestamp = 1735787045000L
+        )
+        val customized = AppSettings(
+            messageTemplate = "卡槽：{sim}",
+            sim2Alias = "副卡-银行验证"
+        )
+        assertEquals("卡槽：副卡-银行验证", TemplateRenderer.render(event, customized, utc))
+
+        val blankAlias = AppSettings(messageTemplate = "卡槽：{sim}", sim2Alias = "   ")
+        assertEquals("卡槽：SIM 2 · 中国联通", TemplateRenderer.render(event, blankAlias, utc))
+    }
 }

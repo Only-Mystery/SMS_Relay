@@ -69,7 +69,7 @@ class EventPipeline(
             content = "【招商银行】您尾号8868的储蓄卡验证码为 $sampleCode，5分钟内有效。请勿向任何人泄露验证码，如非本人操作请忽略。",
             sender = "95555",
             simSlot = ForwardRule.SIM_SLOT_1,
-            simLabel = "SIM 1",
+            simLabel = settings.formatSimDisplayName(ForwardRule.SIM_SLOT_1, "SIM 1"),
             timestamp = now,
             deviceAlias = settings.deviceAlias
         )
@@ -230,15 +230,22 @@ class EventPipeline(
             event
         }
 
-        val enrichedEvent = if (settings.otpExtractEnabled && withAlias.otpCode.isNullOrBlank()) {
+        val customSimAlias = settings.simAliasForSlot(withAlias.simSlot)
+        val withSimAlias = if (customSimAlias.isNotEmpty()) {
+            withAlias.copy(simLabel = customSimAlias)
+        } else {
+            withAlias
+        }
+
+        val enrichedEvent = if (settings.otpExtractEnabled && withSimAlias.otpCode.isNullOrBlank()) {
             val extracted = try {
-                otpExtractor(withAlias)
+                otpExtractor(withSimAlias)
             } catch (_: Exception) {
                 null
             }
-            if (!extracted.isNullOrBlank()) withAlias.copy(otpCode = extracted) else withAlias
+            if (!extracted.isNullOrBlank()) withSimAlias.copy(otpCode = extracted) else withSimAlias
         } else {
-            withAlias
+            withSimAlias
         }
 
         val allChannels = repository.channels.value

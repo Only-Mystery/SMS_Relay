@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
@@ -52,7 +53,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smsrelay.app.contracts.ImportSummary
+import com.smsrelay.app.contracts.SimSlotInfo
 import com.smsrelay.app.model.AppSettings
+import com.smsrelay.app.model.ForwardRule
 import com.smsrelay.app.model.ThemeMode
 import com.smsrelay.app.ui.components.PillSegmentedSelector
 import com.smsrelay.app.ui.components.SectionCard
@@ -67,6 +70,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    simSlots: List<SimSlotInfo> = emptyList(),
     onBack: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onClearLogs: () -> Unit,
@@ -79,6 +83,8 @@ fun SettingsScreen(
     val ext = SmsRelayThemeTokens.colors
 
     var aliasDraft by remember(settings.deviceAlias) { mutableStateOf(settings.deviceAlias) }
+    var sim1AliasDraft by remember(settings.sim1Alias) { mutableStateOf(settings.sim1Alias) }
+    var sim2AliasDraft by remember(settings.sim2Alias) { mutableStateOf(settings.sim2Alias) }
     var showClearLogsDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var redactSecrets by remember { mutableStateOf(true) }
@@ -154,19 +160,102 @@ fun SettingsScreen(
         ) {
             item { SectionHeaderRow(title = "设备标识") }
             item {
+                val sim1Detected = simSlots.firstOrNull { it.slotIndex == ForwardRule.SIM_SLOT_1 }
+                    ?.let { it.carrierName.ifBlank { it.displayName }.trim() }
+                    .orEmpty()
+                val sim2Detected = simSlots.firstOrNull { it.slotIndex == ForwardRule.SIM_SLOT_2 }
+                    ?.let { it.carrierName.ifBlank { it.displayName }.trim() }
+                    .orEmpty()
+
                 SectionCard(contentPadding = PaddingValues(16.dp)) {
-                    OutlinedTextField(
-                        value = aliasDraft,
-                        onValueChange = {
-                            aliasDraft = it
-                            onUpdateSettings { s -> s.copy(deviceAlias = it) }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("设备备注名") },
-                        supportingText = { Text("用于区分多台备用机，会显示在转发消息模板 {device} 中") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = aliasDraft,
+                            onValueChange = {
+                                aliasDraft = it
+                                onUpdateSettings { s -> s.copy(deviceAlias = it) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("设备备注名") },
+                            supportingText = { Text("用于区分多台备用机，会显示在转发消息模板 {device} 中") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+
+                        HorizontalDivider(color = ext.cardBorder)
+
+                        OutlinedTextField(
+                            value = sim1AliasDraft,
+                            onValueChange = {
+                                sim1AliasDraft = it
+                                onUpdateSettings { s -> s.copy(sim1Alias = it) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("SIM 1 自定义名称") },
+                            placeholder = { Text("例如：主卡 / 工作号") },
+                            supportingText = {
+                                Text(
+                                    if (sim1Detected.isNotBlank()) {
+                                        "留空默认显示：SIM 1 · $sim1Detected"
+                                    } else {
+                                        "留空使用系统识别的卡槽名称，将显示在 {sim} 与日志中"
+                                    }
+                                )
+                            },
+                            trailingIcon = if (sim1AliasDraft.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            sim1AliasDraft = ""
+                                            onUpdateSettings { s -> s.copy(sim1Alias = "") }
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "清除 SIM 1 自定义名称")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+
+                        OutlinedTextField(
+                            value = sim2AliasDraft,
+                            onValueChange = {
+                                sim2AliasDraft = it
+                                onUpdateSettings { s -> s.copy(sim2Alias = it) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("SIM 2 自定义名称") },
+                            placeholder = { Text("例如：副卡 / 银行卡号") },
+                            supportingText = {
+                                Text(
+                                    if (sim2Detected.isNotBlank()) {
+                                        "留空默认显示：SIM 2 · $sim2Detected"
+                                    } else {
+                                        "留空使用系统识别的卡槽名称，将显示在 {sim} 与日志中"
+                                    }
+                                )
+                            },
+                            trailingIcon = if (sim2AliasDraft.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            sim2AliasDraft = ""
+                                            onUpdateSettings { s -> s.copy(sim2Alias = "") }
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "清除 SIM 2 自定义名称")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
                 }
             }
 

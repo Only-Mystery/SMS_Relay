@@ -124,6 +124,8 @@ private fun evaluateLivePreview(
 fun RuleEditorSheet(
     existing: ForwardRule? = null,
     availableChannels: List<ChannelConfig>,
+    sim1Alias: String = "",
+    sim2Alias: String = "",
     onSave: (ForwardRule) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -237,8 +239,8 @@ fun RuleEditorSheet(
                     onSelect = { simSlotFilter = it },
                     labelProvider = {
                         when (it) {
-                            ForwardRule.SIM_SLOT_1 -> "SIM 1"
-                            ForwardRule.SIM_SLOT_2 -> "SIM 2"
+                            ForwardRule.SIM_SLOT_1 -> sim1Alias.trim().let { a -> if (a.isNotEmpty()) "SIM 1 ($a)" else "SIM 1" }
+                            ForwardRule.SIM_SLOT_2 -> sim2Alias.trim().let { a -> if (a.isNotEmpty()) "SIM 2 ($a)" else "SIM 2" }
                             else -> "全部卡槽"
                         }
                     }

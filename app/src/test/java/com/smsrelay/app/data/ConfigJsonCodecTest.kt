@@ -175,7 +175,9 @@ class ConfigJsonCodecTest {
             maxRetries = 4,
             dedupeWindowSeconds = 8,
             themeMode = ThemeMode.DARK,
-            screenOffKeepAlive = false
+            screenOffKeepAlive = false,
+            sim1Alias = "主卡-工作",
+            sim2Alias = "副卡-银行"
         )
 
         val bundle = ConfigBundle(
@@ -203,6 +205,8 @@ class ConfigJsonCodecTest {
             .put("masterEnabled", true)
         val decoded = ConfigJsonCodec.decodeSettings(legacyJson)
         assertTrue(decoded.screenOffKeepAlive)
+        assertEquals("", decoded.sim1Alias)
+        assertEquals("", decoded.sim2Alias)
     }
 
     @Test

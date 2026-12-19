@@ -274,4 +274,41 @@ class EventPipelineTest {
         assertTrue(log.matchedRuleNames.contains("未配置启用通道"))
         assertTrue(log.deliveries.isEmpty())
     }
+
+    @Test
+    fun customSimAliasAppliedToEventLogAndDispatchedEvent() = runTest {
+        val repo = FakeRepository(
+            initialChannels = listOf(testChannel()),
+            initialSettings = AppSettings(
+                masterEnabled = true,
+                captureSms = true,
+                sim2Alias = "工作副卡"
+            )
+        )
+        val dispatcher = CountingPushDispatcher()
+        val pipeline = EventPipeline(
+            context = null,
+            repository = repo,
+            ruleEngine = GlobalFallbackRuleEngine(),
+            pushDispatcher = dispatcher,
+            enqueueRetry = { _, _, _ -> },
+            logger = {}
+        )
+
+        pipeline.submitEvent(
+            RelayEvent(
+                id = "e-sim2",
+                type = EventType.SMS,
+                title = "短信 · 95555",
+                content = "您的验证码是 112233",
+                sender = "95555",
+                simSlot = ForwardRule.SIM_SLOT_2,
+                simLabel = "SIM 2 · 中国联通"
+            )
+        )
+
+        assertEquals(1, dispatcher.sentEvents.size)
+        assertEquals("工作副卡", dispatcher.sentEvents.first().simLabel)
+        assertEquals("工作副卡", repo.logs.value.first().event.simLabel)
+    }
 }

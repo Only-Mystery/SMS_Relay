@@ -73,7 +73,7 @@ private fun renderTemplatePreview(template: String, settings: AppSettings): Stri
         "otp" to "482916",
         "sender" to "95555",
         "content" to "【招商银行】您的验证码为 482916，请在 5 分钟内完成验证，切勿泄露。",
-        "sim" to "SIM1 中国移动",
+        "sim" to settings.formatSimDisplayName(ForwardRule.SIM_SLOT_1, "SIM 1 · 中国移动"),
         "time" to "2026-12-20 09:30:18",
         "device" to settings.deviceAlias.ifBlank { AppSettings.DEFAULT_DEVICE_ALIAS },
         "event" to "短信",
@@ -169,6 +169,7 @@ fun RulesScreen(
                 RuleCard(
                     rule = rule,
                     channelMap = channelMap,
+                    settings = settings,
                     onToggle = { onToggleRule(rule.id, it) },
                     onEdit = { onEditRule(rule) },
                     onDelete = { pendingDelete = rule }
@@ -268,7 +269,12 @@ fun RulesScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                val previewText = remember(settings.messageTemplate, settings.deviceAlias) {
+                val previewText = remember(
+                    settings.messageTemplate,
+                    settings.deviceAlias,
+                    settings.sim1Alias,
+                    settings.sim2Alias
+                ) {
                     renderTemplatePreview(settings.messageTemplate, settings)
                 }
                 Surface(
@@ -331,6 +337,7 @@ fun RulesScreen(
 private fun RuleCard(
     rule: ForwardRule,
     channelMap: Map<String, ChannelConfig>,
+    settings: AppSettings,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -347,8 +354,8 @@ private fun RuleCard(
         MatchMode.ALL -> ext.successContainer
     }
     val simText = when (rule.simSlotFilter) {
-        ForwardRule.SIM_SLOT_1 -> "SIM 1"
-        ForwardRule.SIM_SLOT_2 -> "SIM 2"
+        ForwardRule.SIM_SLOT_1 -> settings.sim1Alias.trim().let { if (it.isNotEmpty()) "SIM 1 ($it)" else "SIM 1" }
+        ForwardRule.SIM_SLOT_2 -> settings.sim2Alias.trim().let { if (it.isNotEmpty()) "SIM 2 ($it)" else "SIM 2" }
         else -> "全卡槽"
     }
 

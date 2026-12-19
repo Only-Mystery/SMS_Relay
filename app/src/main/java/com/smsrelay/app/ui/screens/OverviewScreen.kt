@@ -160,7 +160,7 @@ fun OverviewScreen(
 
         // Device SIM + Battery Status Strip
         item {
-            DeviceStatusStrip(healthReport = healthReport)
+            DeviceStatusStrip(healthReport = healthReport, settings = settings)
         }
 
         // Quick Action Row
@@ -447,7 +447,10 @@ private fun HeroBadge(text: String) {
 }
 
 @Composable
-private fun DeviceStatusStrip(healthReport: HealthReport?) {
+private fun DeviceStatusStrip(
+    healthReport: HealthReport?,
+    settings: AppSettings
+) {
     val ext = SmsRelayThemeTokens.colors
     val sims = healthReport?.simSlots.orEmpty()
     val battery = healthReport?.battery
@@ -480,9 +483,14 @@ private fun DeviceStatusStrip(healthReport: HealthReport?) {
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         sims.take(2).forEach { sim ->
-                            val label = buildString {
-                                append("SIM${sim.slotIndex + 1} ")
-                                append(sim.carrierName.ifBlank { sim.displayName }.take(6))
+                            val customAlias = settings.simAliasForSlot(sim.slotIndex)
+                            val label = if (customAlias.isNotEmpty()) {
+                                "SIM${sim.slotIndex + 1} · ${customAlias.take(8)}"
+                            } else {
+                                buildString {
+                                    append("SIM${sim.slotIndex + 1} ")
+                                    append(sim.carrierName.ifBlank { sim.displayName }.take(6))
+                                }
                             }
                             StatusPill(
                                 text = label,

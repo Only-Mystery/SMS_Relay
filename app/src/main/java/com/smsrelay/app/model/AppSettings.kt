@@ -26,8 +26,28 @@ data class AppSettings(
     val maxRetries: Int = DEFAULT_MAX_RETRIES,
     val dedupeWindowSeconds: Int = DEFAULT_DEDUPE_WINDOW_SECONDS,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val screenOffKeepAlive: Boolean = true
+    val screenOffKeepAlive: Boolean = true,
+    val sim1Alias: String = "",
+    val sim2Alias: String = ""
 ) {
+    fun simAliasForSlot(slotIndex: Int): String = when (slotIndex) {
+        ForwardRule.SIM_SLOT_1 -> sim1Alias.trim()
+        ForwardRule.SIM_SLOT_2 -> sim2Alias.trim()
+        else -> ""
+    }
+
+    fun formatSimDisplayName(slotIndex: Int, fallbackLabel: String = ""): String {
+        val custom = simAliasForSlot(slotIndex)
+        if (custom.isNotEmpty()) return custom
+        val fallback = fallbackLabel.trim()
+        if (fallback.isNotEmpty()) return fallback
+        return when (slotIndex) {
+            ForwardRule.SIM_SLOT_1 -> "SIM 1"
+            ForwardRule.SIM_SLOT_2 -> "SIM 2"
+            else -> ""
+        }
+    }
+
     companion object {
         const val DEFAULT_DEVICE_ALIAS = "备用机"
         const val DEFAULT_LOW_BATTERY_THRESHOLD = 20
