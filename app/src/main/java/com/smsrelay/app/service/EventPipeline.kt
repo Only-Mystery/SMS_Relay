@@ -49,7 +49,13 @@ class EventPipeline(
     private val recentEventTimestamps = LinkedHashMap<String, Long>()
 
     override suspend fun submitEvent(event: RelayEvent) {
-        processEvent(event = event, skipDedupe = false, logWhenNoChannels = false)
+        WakeLockGuard.withDispatchLocks(
+            context = context,
+            tag = DISPATCH_LOCK_TAG,
+            timeoutMs = DISPATCH_LOCK_TIMEOUT_MS
+        ) {
+            processEvent(event = event, skipDedupe = false, logWhenNoChannels = false)
+        }
     }
 
     override suspend fun triggerSimulatedSms() {
@@ -76,51 +82,64 @@ class EventPipeline(
     }
 
     override suspend fun retryLog(logId: String) {
-        (repository as? DefaultRelayRepository)?.ensureLoaded()
-        val log = repository.getLogById(logId) ?: return
-        val settings = repository.settings.value
-        val channelsById = repository.channels.value.associateBy { it.id }
+        WakeLockGuard.withDispatchLocks(
+            context = context,
+            tag = DISPATCH_LOCK_TAG,
+            timeoutMs = DISPATCH_LOCK_TIMEOUT_MS
+        ) {
+            (repository as? DefaultRelayRepository)?.ensureLoaded()
+            val log = repository.getLogById(logId) ?: return@withDispatchLocks
+            val settings = repository.settings.value
+            val channelsById = repository.channels.value.associateBy { it.id }
 
-        val targetDeliveries = log.deliveries.filter {
-            it.status == DeliveryStatus.FAILED || it.status == DeliveryStatus.RETRYING
-        }
-        if (targetDeliveries.isEmpty()) return
+            val targetDeliveries = log.deliveries.filter {
+                it.status == DeliveryStatus.FAILED || it.status == DeliveryStatus.RETRYING
+            }
+            if (targetDeliveries.isEmpty()) return@withDispatchLocks
 
-        coroutineScope {
-            targetDeliveries.map { delivery ->
-                async(ioDispatcher) {
-                    val channel = channelsById[delivery.channelId] ?: return@async
-                    if (!channel.enabled) return@async
-                    dispatchAndRecord(
-                        logId = log.id,
-                        channel = channel,
-                        event = log.event,
-                        settings = settings,
-                        attemptCount = delivery.attemptCount + 1,
-                        scheduleRetryOnFailure = false
-                    )
-                }
-            }.awaitAll()
+            coroutineScope {
+                targetDeliveries.map { delivery ->
+                    async(ioDispatcher) {
+                        val channel = channelsById[delivery.channelId] ?: return@async
+                        if (!channel.enabled) return@async
+                        dispatchAndRecord(
+                            logId = log.id,
+                            channel = channel,
+                            event = log.event,
+                            settings = settings,
+                            attemptCount = delivery.attemptCount + 1,
+                            scheduleRetryOnFailure = false
+                        )
+                    }
+                }.awaitAll()
+            }
         }
     }
 
     override suspend fun retryFailedChannel(logId: String, channelId: String) {
-        (repository as? DefaultRelayRepository)?.ensureLoaded()
-        val log = repository.getLogById(logId) ?: return
-        val channel = repository.channels.value.firstOrNull { it.id == channelId } ?: return
-        if (!channel.enabled) return
+        WakeLockGuard.withDispatchLocks(
+            context = context,
+            tag = DISPATCH_LOCK_TAG,
+            timeoutMs = DISPATCH_LOCK_TIMEOUT_MS
+        ) {
+            (repository as? DefaultRelayRepository)?.ensureLoaded()
+            val log = repository.getLogById(logId) ?: return@withDispatchLocks
+            val channel = repository.channels.value.firstOrNull { it.id == channelId }
+                ?: return@withDispatchLocks
+            if (!channel.enabled) return@withDispatchLocks
 
-        val settings = repository.settings.value
-        val existingAttempt = log.deliveries.firstOrNull { it.channelId == channelId }?.attemptCount ?: 0
+            val settings = repository.settings.value
+            val existingAttempt = log.deliveries.firstOrNull { it.channelId == channelId }?.attemptCount ?: 0
 
-        dispatchAndRecord(
-            logId = log.id,
-            channel = channel,
-            event = log.event,
-            settings = settings,
-            attemptCount = existingAttempt + 1,
-            scheduleRetryOnFailure = false
-        )
+            dispatchAndRecord(
+                logId = log.id,
+                channel = channel,
+                event = log.event,
+                settings = settings,
+                attemptCount = existingAttempt + 1,
+                scheduleRetryOnFailure = false
+            )
+        }
     }
 
     suspend fun executeWorkerRetry(
@@ -128,13 +147,17 @@ class EventPipeline(
         channelId: String,
         currentAttempt: Int,
         maxRetries: Int
-    ): WorkerRetryOutcome {
+    ): WorkerRetryOutcome = WakeLockGuard.withDispatchLocks(
+        context = context,
+        tag = DISPATCH_LOCK_TAG,
+        timeoutMs = DISPATCH_LOCK_TIMEOUT_MS
+    ) {
         (repository as? DefaultRelayRepository)?.ensureLoaded()
-        val log = repository.getLogById(logId) ?: return WorkerRetryOutcome.TERMINAL_FAILURE
+        val log = repository.getLogById(logId) ?: return@withDispatchLocks WorkerRetryOutcome.TERMINAL_FAILURE
         val channel = repository.channels.value.firstOrNull { it.id == channelId }
-            ?: return WorkerRetryOutcome.TERMINAL_FAILURE
+            ?: return@withDispatchLocks WorkerRetryOutcome.TERMINAL_FAILURE
         if (!channel.enabled) {
-            return WorkerRetryOutcome.TERMINAL_FAILURE
+            return@withDispatchLocks WorkerRetryOutcome.TERMINAL_FAILURE
         }
 
         val settings = repository.settings.value
@@ -168,7 +191,7 @@ class EventPipeline(
             )
         )
 
-        return when {
+        when {
             pushResult.success -> WorkerRetryOutcome.SUCCESS
             retriesRemaining -> WorkerRetryOutcome.RETRY
             else -> WorkerRetryOutcome.TERMINAL_FAILURE
@@ -406,6 +429,8 @@ class EventPipeline(
 
     companion object {
         private const val TAG = "SmsRelay"
+        private const val DISPATCH_LOCK_TAG = "SmsRelay:DispatchLock"
+        private const val DISPATCH_LOCK_TIMEOUT_MS = 45_000L
         const val MIN_SMS_CROSS_LAYER_DEDUPE_SECONDS = 15
         const val MIN_CONTENT_KEY_LENGTH = 6
         private val WHITESPACE_REGEX = Regex("\\s+")

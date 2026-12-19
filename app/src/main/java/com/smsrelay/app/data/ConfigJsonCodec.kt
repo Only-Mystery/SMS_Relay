@@ -379,6 +379,7 @@ object ConfigJsonCodec {
         obj.put("maxRetries", settings.maxRetries)
         obj.put("dedupeWindowSeconds", settings.dedupeWindowSeconds)
         obj.put("themeMode", settings.themeMode.name)
+        obj.put("screenOffKeepAlive", settings.screenOffKeepAlive)
         return obj
     }
 
@@ -398,7 +399,8 @@ object ConfigJsonCodec {
         maxRetries = obj.optInt("maxRetries", AppSettings.DEFAULT_MAX_RETRIES).coerceIn(0, 6),
         dedupeWindowSeconds = obj.optInt("dedupeWindowSeconds", AppSettings.DEFAULT_DEDUPE_WINDOW_SECONDS)
             .coerceIn(0, 60),
-        themeMode = ThemeMode.fromNameOrDefault(obj.optStringOrNull("themeMode"))
+        themeMode = ThemeMode.fromNameOrDefault(obj.optStringOrNull("themeMode")),
+        screenOffKeepAlive = obj.optBoolean("screenOffKeepAlive", true)
     )
 
     fun encodeBundle(bundle: ConfigBundle, redactSecrets: Boolean = false): String {

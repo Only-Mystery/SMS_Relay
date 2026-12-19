@@ -85,6 +85,7 @@ fun OverviewScreen(
     onOpenBatterySettings: () -> Unit,
     onOpenHuaweiStartup: () -> Unit,
     onOpenNotificationListener: () -> Unit = {},
+    onOpenPowerSettings: () -> Unit = {},
     onTriggerSimulatedSms: () -> Unit,
     onRefreshHealth: () -> Unit,
     onNavigateToLogs: () -> Unit,
@@ -110,6 +111,7 @@ fun OverviewScreen(
                 masterEnabled = settings.masterEnabled,
                 serviceRunning = healthReport?.serviceRunning ?: false,
                 notificationListenerEnabled = healthReport?.notificationListenerEnabled ?: false,
+                screenOffKeepAlive = settings.screenOffKeepAlive,
                 deviceAlias = settings.deviceAlias,
                 activeChannels = stats.enabledChannelCount,
                 activeRules = stats.enabledRuleCount,
@@ -272,6 +274,7 @@ fun OverviewScreen(
                 onRequestPermissions = onRequestPermissions,
                 onOpenBatterySettings = onOpenBatterySettings,
                 onOpenNotificationListener = onOpenNotificationListener,
+                onOpenPowerSettings = onOpenPowerSettings,
                 onOpenHuaweiStartup = onOpenHuaweiStartup
             )
         }
@@ -327,6 +330,7 @@ private fun HeroServiceCard(
     masterEnabled: Boolean,
     serviceRunning: Boolean,
     notificationListenerEnabled: Boolean,
+    screenOffKeepAlive: Boolean,
     deviceAlias: String,
     activeChannels: Int,
     activeRules: Int,
@@ -337,10 +341,15 @@ private fun HeroServiceCard(
     } else {
         Brush.linearGradient(colors = listOf(Color(0xFF334155), Color(0xFF475569)))
     }
-    val captureModeLabel = if (notificationListenerEnabled) {
+    val baseCaptureLabel = if (notificationListenerEnabled) {
         "广播 + 短信库 + 通知 三重监听"
     } else {
         "广播 + 短信库 双重监听"
+    }
+    val captureModeLabel = if (screenOffKeepAlive) {
+        "$baseCaptureLabel · 熄屏守护中"
+    } else {
+        baseCaptureLabel
     }
 
     Box(
@@ -525,13 +534,15 @@ private fun HealthCheckCard(
     onRequestPermissions: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenNotificationListener: () -> Unit,
+    onOpenPowerSettings: () -> Unit,
     onOpenHuaweiStartup: () -> Unit
 ) {
     val ext = SmsRelayThemeTokens.colors
     val permissions = healthReport?.permissions.orEmpty()
     val missingCount = permissions.count { !it.granted } +
         (if (healthReport?.ignoringBatteryOptimizations == false) 1 else 0) +
-        (if (healthReport?.notificationListenerEnabled == false) 1 else 0)
+        (if (healthReport?.notificationListenerEnabled == false) 1 else 0) +
+        (if (healthReport?.isPowerSaveMode == true) 1 else 0)
 
     SectionCard(contentPadding = PaddingValues(16.dp)) {
         Row(
@@ -602,12 +613,24 @@ private fun HealthCheckCard(
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ext.cardBorder)
 
             HealthItemRow(
-                title = "通知使用权（验证码/5G短信兜底）",
+                title = "通知使用权（短信兜底）",
                 subtitle = "系统拦截广播时自动从短信通知提取转发",
                 granted = healthReport?.notificationListenerEnabled ?: false,
                 actionLabel = "去开启",
                 onAction = onOpenNotificationListener
             )
+
+            if (healthReport?.isPowerSaveMode == true) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ext.cardBorder)
+                HealthItemRow(
+                    title = "系统省电模式已开启",
+                    subtitle = "省电模式会在黑屏后冻结后台与延迟短信广播，建议关闭",
+                    granted = false,
+                    actionLabel = "去关闭",
+                    onAction = onOpenPowerSettings,
+                    subtitleMaxLines = 2
+                )
+            }
         }
 
         if (healthReport?.isHuaweiOrHonor == true) {
@@ -695,7 +718,8 @@ private fun HealthItemRow(
     subtitle: String,
     granted: Boolean,
     actionLabel: String,
-    onAction: () -> Unit
+    onAction: () -> Unit,
+    subtitleMaxLines: Int = 1
 ) {
     val ext = SmsRelayThemeTokens.colors
     Row(
@@ -725,7 +749,7 @@ private fun HealthItemRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }

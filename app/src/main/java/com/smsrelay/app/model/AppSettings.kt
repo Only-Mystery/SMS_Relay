@@ -25,7 +25,8 @@ data class AppSettings(
     val messageTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
     val maxRetries: Int = DEFAULT_MAX_RETRIES,
     val dedupeWindowSeconds: Int = DEFAULT_DEDUPE_WINDOW_SECONDS,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val screenOffKeepAlive: Boolean = true
 ) {
     companion object {
         const val DEFAULT_DEVICE_ALIAS = "备用机"

@@ -108,8 +108,24 @@ class DefaultDeviceHealthProvider(
             manufacturer = manufacturer,
             model = Build.MODEL ?: "",
             androidVersion = "Android ${Build.VERSION.RELEASE ?: ""} (API ${Build.VERSION.SDK_INT})",
-            notificationListenerEnabled = isNotificationListenerEnabled()
+            notificationListenerEnabled = isNotificationListenerEnabled(),
+            isPowerSaveMode = isDeviceInPowerSaveMode()
         )
+    }
+
+    private fun isDeviceInPowerSaveMode(): Boolean {
+        return try {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val androidPowerSave = pm?.isPowerSaveMode ?: false
+            val huaweiPowerSave = Settings.System.getInt(
+                appContext.contentResolver,
+                "power_saving_on",
+                0
+            ) == 1
+            androidPowerSave || huaweiPowerSave
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isNotificationListenerEnabled(): Boolean {
@@ -221,6 +237,30 @@ class DefaultDeviceHealthProvider(
         }
         if (tryStartActivity(context, intent)) return true
 
+        return openAppDetailsSettings(context)
+    }
+
+    override fun openPowerSettings(context: Context): Boolean {
+        val candidates = listOf(
+            Intent().apply {
+                component = ComponentName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.power.ui.HwPowerManagerActivity"
+                )
+            },
+            Intent().apply {
+                component = ComponentName(
+                    "com.hihonor.systemmanager",
+                    "com.hihonor.systemmanager.power.ui.HwPowerManagerActivity"
+                )
+            },
+            Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+            Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+        )
+        for (intent in candidates) {
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (tryStartActivity(context, intent)) return true
+        }
         return openAppDetailsSettings(context)
     }
 

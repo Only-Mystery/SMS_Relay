@@ -227,6 +227,13 @@ fun SettingsScreen(
             item { SectionHeaderRow(title = "可靠性与防重") }
             item {
                 SectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                    SettingSwitchRow(
+                        title = "熄屏防休眠守护",
+                        subtitle = "黑屏期间保持 CPU 轻量唤醒与定时心跳，解决华为/荣耀黑屏不转发问题（不亮屏，轻微增加待机耗电）",
+                        checked = settings.screenOffKeepAlive,
+                        onCheckedChange = { checked -> onUpdateSettings { it.copy(screenOffKeepAlive = checked) } }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = ext.cardBorder)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

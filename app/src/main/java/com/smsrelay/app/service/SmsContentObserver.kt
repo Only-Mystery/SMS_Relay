@@ -95,10 +95,19 @@ class SmsContentObserver(
 
     override fun onChange(selfChange: Boolean, uri: Uri?) {
         val scope = observerScope ?: return
+        val wakeLock = WakeLockGuard.acquireTimedWakeLock(
+            context = appContext,
+            tag = OBSERVER_WAKE_LOCK_TAG,
+            timeoutMs = OBSERVER_WAKE_LOCK_TIMEOUT_MS
+        )
         debounceJob?.cancel()
         debounceJob = scope.launch {
-            delay(ON_CHANGE_DEBOUNCE_MS)
-            scanNewMessages()
+            try {
+                delay(ON_CHANGE_DEBOUNCE_MS)
+                scanNewMessages()
+            } finally {
+                WakeLockGuard.releaseQuietly(wakeLock)
+            }
         }
     }
 
@@ -180,13 +189,22 @@ class SmsContentObserver(
             }
 
             if (captured.isNotEmpty()) {
+                val dispatchLock = WakeLockGuard.acquireTimedWakeLock(
+                    context = appContext,
+                    tag = OBSERVER_DISPATCH_LOCK_TAG,
+                    timeoutMs = OBSERVER_DISPATCH_LOCK_TIMEOUT_MS
+                )
                 container.appScope.launch {
-                    for (event in captured) {
-                        try {
-                            container.eventPipeline.submitEvent(event)
-                        } catch (t: Throwable) {
-                            Log.e(TAG, "SmsContentObserver submitEvent failed: ${t.message}", t)
+                    try {
+                        for (event in captured) {
+                            try {
+                                container.eventPipeline.submitEvent(event)
+                            } catch (t: Throwable) {
+                                Log.e(TAG, "SmsContentObserver submitEvent failed: ${t.message}", t)
+                            }
                         }
+                    } finally {
+                        WakeLockGuard.releaseQuietly(dispatchLock)
                     }
                 }
             }
@@ -301,6 +319,10 @@ class SmsContentObserver(
     companion object {
         private const val TAG = "SmsRelay"
         private const val ON_CHANGE_DEBOUNCE_MS = 350L
+        private const val OBSERVER_WAKE_LOCK_TAG = "SmsRelay:ObserverWakeLock"
+        private const val OBSERVER_WAKE_LOCK_TIMEOUT_MS = 10_000L
+        private const val OBSERVER_DISPATCH_LOCK_TAG = "SmsRelay:ObserverDispatchLock"
+        private const val OBSERVER_DISPATCH_LOCK_TIMEOUT_MS = 35_000L
         private const val MAX_CLOCK_SKEW_LOOKBACK_MS = 120_000L
     }
 }

@@ -377,6 +377,13 @@ class MainViewModel(
         }
     }
 
+    fun openPowerSettings(context: android.content.Context) {
+        val opened = container?.deviceHealthProvider?.openPowerSettings(context) ?: false
+        if (!opened) {
+            emitMessage("未能打开省电模式设置，请前往系统设置手动关闭")
+        }
+    }
+
     companion object {
         fun provideFactory(): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

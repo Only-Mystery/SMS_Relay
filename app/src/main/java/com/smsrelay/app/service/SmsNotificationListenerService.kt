@@ -62,11 +62,18 @@ class SmsNotificationListenerService : NotificationListenerService() {
                 deviceAlias = ""
             )
 
+            val wakeLock = WakeLockGuard.acquireTimedWakeLock(
+                context = applicationContext,
+                tag = NOTIF_WAKE_LOCK_TAG,
+                timeoutMs = NOTIF_WAKE_LOCK_TIMEOUT_MS
+            )
             container.appScope.launch {
                 try {
                     container.eventPipeline.submitEvent(event)
                 } catch (t: Throwable) {
                     Log.e(TAG, "SmsNotificationListener dispatch error: ${t.message}", t)
+                } finally {
+                    WakeLockGuard.releaseQuietly(wakeLock)
                 }
             }
         } catch (t: Throwable) {
@@ -98,6 +105,8 @@ class SmsNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "SmsRelay"
+        private const val NOTIF_WAKE_LOCK_TAG = "SmsRelay:NotifWakeLock"
+        private const val NOTIF_WAKE_LOCK_TIMEOUT_MS = 35_000L
 
         private val SMS_PACKAGE_ALLOWLIST = setOf(
             "com.android.mms",

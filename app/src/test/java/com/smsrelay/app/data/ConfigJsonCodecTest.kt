@@ -174,7 +174,8 @@ class ConfigJsonCodecTest {
             messageTemplate = "[{device}] {otp} {content}",
             maxRetries = 4,
             dedupeWindowSeconds = 8,
-            themeMode = ThemeMode.DARK
+            themeMode = ThemeMode.DARK,
+            screenOffKeepAlive = false
         )
 
         val bundle = ConfigBundle(
@@ -193,6 +194,15 @@ class ConfigJsonCodecTest {
         assertEquals(bundle.channels, decoded.channels)
         assertEquals(bundle.rules, decoded.rules)
         assertEquals(bundle.settings, decoded.settings)
+    }
+
+    @Test
+    fun decodeSettingsDefaultsScreenOffKeepAliveToTrueWhenMissing() {
+        val legacyJson = JSONObject()
+            .put("deviceAlias", "老设备")
+            .put("masterEnabled", true)
+        val decoded = ConfigJsonCodec.decodeSettings(legacyJson)
+        assertTrue(decoded.screenOffKeepAlive)
     }
 
     @Test
