@@ -1,0 +1,229 @@
+# 信递 · SmsRelay
+
+一款简明、可靠、高完成度的原生 Android 短信转发应用（**Kotlin + Jetpack Compose + Material 3**）。安装在手机上即可脱离电脑 24 小时独立运行，实时捕获 **短信（含双卡与验证码）、来电/未接来电、电池告警**，并稳定推送到 **Telegram、企业微信（直推个人微信）、飞书、Bark / Server酱 / 钉钉 / PushPlus 等自定义 Webhook**。
+
+---
+
+## 核心特性
+
+### 1. 三重短信捕获 + 跨层智能去重
+针对国产 ROM（尤其华为/荣耀 HarmonyOS & EMUI）对静态广播的节流和验证码保护策略，内置三层冗余捕获链路：
+- **第 1 层 · 高优先级广播**：静态（`priority=2147483647`）+ 前台服务内动态注册（`RECEIVER_EXPORTED`）双管齐下，支持多段长短信 PDU 自动拼接与双卡槽位/运营商识别。
+- **第 2 层 · 短信库监听与轮询**：`SmsContentObserver` 监听 `content://sms` 变动并在后台周期补扫（启动时记录 `MAX(_id)` 基线，绝不重发历史旧短信）。
+- **第 3 层 · 系统短信通知栏兜底**：`SmsNotificationListenerService` 仅白名单监听系统信息应用（华为/荣耀/小米/OPPO/vivo/三星/Google 信息等），兜底 5G 消息/RCS 与受保护的验证码通知。
+- **跨层去重**：在 15 秒窗口内对归一化后的短信内容自动去重（兼容通知栏显示联系人名而短信库显示号码的情况），同一条短信严格只转发一次。
+
+### 2. 熄屏防休眠守护 & 离线可靠性
+- **熄屏防休眠守护**（默认开启，不亮屏，可在设置中开关）：
+  - 前台常驻服务持有自动续期的 `PARTIAL_WAKE_LOCK`（`SmsRelay:ScreenOffGuard`，4 分钟超时、每 3 分钟先申请新锁再释放旧锁）与低延迟 `WifiLock`（`SmsRelay:WifiGuard`）。
+  - `AlarmManager` 每 60 秒发送 `ELAPSED_REALTIME_WAKEUP` 心跳脉冲，绕过 Doze 深度休眠。
+  - 每次事件派发与重试全程持有 CPU/Wi-Fi 锁，确保弱网或代理下 HTTP 请求不会在黑屏中断。
+  - 自动检测标准 Android 省电模式与华为 `power_saving_on=1`，在总览体检卡提示一键关闭。
+- **持久化与离线重试**：SQLite 本地存储（自动保留最近 500 条日志）+ `WorkManager` 断网恢复指数退避自动重发 + 失败日志一键重发。
+
+### 3. 五大内置推送通道
+所有通道均支持一键发送测试消息、毫秒级延迟统计及中文错误诊断：
+
+| 通道 | 核心能力 |
+| --- | --- |
+| **Telegram Bot** | HTML / MarkdownV2 / 纯文本、自定义 API 反代地址（兼容 Cloudflare Worker）、HTTP / SOCKS5 代理及认证、静默发送 |
+| **企业微信自建应用** | 直推个人微信（配合「微信插件」）、`access_token` 线程安全缓存与过期自动刷新重发（`40001`/`40014`/`42001`）、自定义固定 IP 反代地址绕过 `60020` 可信 IP 白名单 |
+| **企业微信群机器人** | 支持 `markdown` / `text` 两种消息格式 |
+| **飞书自定义机器人** | 支持 HMAC-SHA256 签名校验、按事件配色的 `interactive` 富文本卡片（含验证码高亮横幅） |
+| **通用自定义 Webhook** | 支持 `POST`（JSON 安全转义 / 文本）与 `GET`（URL 编码）、自定义 Headers，内置 **Bark / Server酱 / 钉钉 / PushPlus** 一键预设 |
+
+### 4. 规则引擎、智能验证码与多卡自定义
+- **开箱即用**：默认启用全量转发，添加任意通道即可工作。
+- **灵活规则**：支持按事件类型、SIM 卡槽（全部 / SIM 1 / SIM 2）、匹配模式（全部 / 白名单 / 黑名单）、匹配字段（发送方 / 内容 / 两者）、多关键词或正则表达式分流，内置实时匹配测试沙盒。
+- **智能验证码提取 (OTP)**：自动识别中英文 4–8 位验证码，过滤年份/日期/手机号/金额，在日志和通知卡片中置顶高亮并支持点击复制。
+- **自定义消息模板**：支持单/双花括号变量（如 `{otp}` / `{{otp}}`）与实时效果预览。
+- **自定义 SIM 1 / SIM 2 名称**：在设置中为卡槽指定易读别名（如「主卡-工作」「副卡-银行」），全局联动总览、规则、日志与推送模板 `{sim}`。
+- **配置导入导出**：支持导出/导入 JSON 配置包（可勾选脱敏密钥），多台备用机 10 秒完成迁移。
+
+### 5. 现代极简 Material 3 界面
+- 四栏底部导航：**总览 / 通道 / 规则 / 日志** + 顶部入口 **设置**。
+- Edge-to-Edge 沉浸布局，支持 **跟随系统 / 浅色 / 深色** 主题切换。
+- 首页内置 **权限与保活体检卡** 与 **一键模拟短信测试**，状态一目了然。
+
+---
+
+## 环境要求与构建安装
+
+- **运行环境**：Android 8.0+（`minSdk = 26`，`targetSdk = 35`，`compileSdk = 37`）
+- **构建工具**：JDK 17+（已在 JDK 25 / Android Studio JBR 验证）、Gradle 9.6.0、AGP 9.5.2、Kotlin 2.2.10
+
+### 本地构建
+1. 克隆仓库后，在项目根目录创建 `local.properties`（已加入 `.gitignore`，切勿提交）：
+   ```properties
+   sdk.dir=你的Android_SDK路径
+   ```
+   Windows 示例：`sdk.dir=D\:\\AndroidSDK`
+2. 运行单元测试并构建 Debug APK：
+   ```powershell
+   # Windows PowerShell
+   .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
+   ```
+   ```bash
+   # macOS / Linux
+   ./gradlew testDebugUnitTest assembleDebug --no-daemon
+   ```
+3. 通过 ADB 安装（推荐使用 `-r` 保留已有配置与日志）：
+   ```bash
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+   APK 输出路径：`app/build/outputs/apk/debug/app-debug.apk`
+
+---
+
+## 使用说明
+
+### 一、首次启动：权限与后台保活配置
+
+打开 App 后，在 **「总览」→「权限与保活体检卡」** 中逐项处理至全部就绪：
+
+1. **基础权限**：授予「接收短信」「读取短信」「读取电话与卡槽状态」「通知权限（Android 13+）」。
+2. **忽略电池优化**：点击 **「去设置」**，将信递设为「不优化 / 无限制」。
+3. **开启通知使用权兜底**：点击 **「通知使用权（短信兜底）→ 去开启」**，启用 **「信递短信通知兜底监听」**。完成后首页状态卡将显示 **「广播 + 短信库 + 通知 三重监听」**。
+
+#### 华为 / 荣耀（HarmonyOS & EMUI）必做设置
+- **关闭「验证码安全保护」**：打开系统 **「信息」App → 右上角 ⋮ 设置 → 高级 → 关闭「验证码安全保护」**（系统默认开启，会拦截第三方应用的短信广播和短信库读取）。
+- **应用启动管理**：点击首页体检卡 **「华为应用启动管理」**，找到 **信递** → 改为 **「手动管理」** → 同时开启 **允许自启动、允许关联启动、允许后台活动**。
+- **关闭系统省电模式**：系统省电模式（`power_saving_on=1`）会在黑屏后冻结后台并延迟短信广播，建议关闭（体检卡检测到开启时会给出黄色 **「去关闭」** 提示）。
+
+#### 类原生 / AOSP（Android 13–16）设置
+- 确保已授予 `POST_NOTIFICATIONS` 与「忽略电池优化」。
+- 精确闹钟权限（`SCHEDULE_EXACT_ALARM`）默认允许时可实现精确 60 秒熄屏心跳（未授予时自动降级为 `setAndAllowWhileIdle`）。
+- 如需配合 Google 信息拦截 RCS/验证码通知，同样开启「通知使用权（短信兜底）」。
+
+---
+
+### 二、推送通道配置指南
+
+进入 **「通道」** Tab → 点击右下角 **「添加通道」** 选择对应类型：
+
+#### 1. Telegram Bot（推荐 + Cloudflare Worker 国内直连反代）
+1. **创建机器人**：在 Telegram 联系 `@BotFather` 发送 `/newbot`，获取 `Bot Token`（形如 `123456789:AAH...`）。
+2. **激活会话**：打开机器人聊天窗口点击 **`Start`**（机器人不能主动给未私聊的用户发消息）。
+3. **获取 `Chat ID`**：私聊 `@userinfobot` 或 `@RawDataBot` 获取数字 ID（群组/频道为 `-100...` 负数 ID，需将机器人拉入群并设为管理员）。
+4. **（国内网络推荐）部署 Cloudflare Worker 反代**：
+   - 登录 Cloudflare Dashboard → **Workers & Pages → Create Worker**，粘贴以下代码并部署：
+     ```javascript
+     const TG_HOST = 'api.telegram.org';
+     // 填你的 Bot Token 冒号前的数字 ID，防止他人盗用额度；留空 '' 则不限制
+     const ALLOWED_BOT_ID = '123456789';
+
+     export default {
+       async fetch(request) {
+         const url = new URL(request.url);
+         const match = url.pathname.match(/^\/bot(\d+):[^/]+\/[a-zA-Z0-9_]+$/);
+         if (!match) {
+           return new Response('Not Found', { status: 404 });
+         }
+         if (ALLOWED_BOT_ID && match[1] !== ALLOWED_BOT_ID) {
+           return new Response('Forbidden', { status: 403 });
+         }
+
+         const targetUrl = `https://${TG_HOST}${url.pathname}${url.search}`;
+         const headers = new Headers(request.headers);
+         headers.set('Host', TG_HOST);
+         headers.delete('cf-connecting-ip');
+         headers.delete('x-forwarded-for');
+
+         return fetch(new Request(targetUrl, {
+           method: request.method,
+           headers,
+           body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+         }));
+       },
+     };
+     ```
+   - **重要**：由于 `*.workers.dev` 在国内大多无法直连，请在 Worker 的 **Settings → Domains & Routes → Custom Domain** 绑定一个托管在 Cloudflare DNS 下的自定义二级域名（如 `https://tg-relay.example.com`）。
+   - 浏览器访问 `https://tg-relay.example.com/bot<你的BotToken>/getMe` 返回 `{"ok":true,...}` 即表示可用。
+5. **填入信递**：填写 `Bot Token` 与 `Chat ID` → 展开 **「高级网络与代理设置」** → **自定义 API 反代地址** 填 `https://tg-relay.example.com`（只填到域名，不加 `/bot...`）→ 点击 **「发送测试」**。
+
+#### 2. 企业微信自建应用（直推个人微信）
+> **前置要求**：企业微信强制校验调用方出口 IP（`errcode 60020`），需要一台拥有**固定公网 IP** 的服务器/VPS 做反向代理（不能使用 Cloudflare Worker，因为其出口 IP 动态变化）。
+
+1. **获取参数**：登录企业微信管理后台：
+   - **我的企业 → 企业信息** → 复制 `CorpID`（通常以 `ww` 开头）。
+   - **应用管理 → 自建 → 创建应用** → 复制 `AgentId`（数字）和 `Secret`（在企业微信 App 确认后查看）。
+2. **绑定个人微信**：**我的企业 → 微信插件** → 使用个人微信扫描「邀请关注二维码」并关注，确保该成员在应用的「可见范围」内。
+3. **配置固定 IP 反代**：在固定 IP 服务器的 Nginx 中仅放行两个接口：
+   ```nginx
+   server {
+       listen 80; # 建议配置 443 + HTTPS 证书
+       server_name wecom.example.com;
+
+       location ~ ^/cgi-bin/(gettoken|message/send)$ {
+           proxy_pass https://qyapi.weixin.qq.com;
+           proxy_ssl_server_name on;
+           proxy_set_header Host qyapi.weixin.qq.com;
+           proxy_set_header X-Real-IP $remote_addr;
+       }
+
+       location / {
+           return 404;
+       }
+   }
+   ```
+   将服务器公网 IPv4（`curl ifconfig.me`）填入自建应用详情页的 **「开发者接口 → 企业可信 IP」**。
+4. **填入信递**：填写 `CorpID`、`AgentId`、`Secret`、`ToUser`（默认 `@all`）及反代地址（如 `https://wecom.example.com`，不加 `/cgi-bin`）→ 点击 **「发送测试」**。
+
+#### 3. 企业微信群机器人 / 飞书自定义机器人 / 通用 Webhook
+- **企业微信群机器人**：在群内添加机器人获取 Webhook URL，支持 `markdown` / `text`。
+- **飞书自定义机器人**：填写 Webhook URL，可选填写安全设置的签名密钥（`signSecret`），内置 HMAC-SHA256 自动加签与事件配色卡片。
+- **通用 Webhook**：编辑器内点击 **Bark / Server酱 / 钉钉 / PushPlus** 预设按钮一键填充模板，替换自己的 Key/URL 即可使用。
+
+---
+
+### 三、SIM 卡自定义名称、规则模板与多机迁移
+
+- **编辑 SIM 卡名称**：进入 **「设置 → 设备标识」**，在 **「SIM 1 自定义名称」** / **「SIM 2 自定义名称」** 中填写别名（如 `主卡-移动`、`副卡-银行`），留空则自动恢复显示系统识别的运营商信息。修改后会同步生效于总览状态条、规则卡片、日志详情及推送消息的 `{sim}` 变量。
+- **模板变量速查**（支持单花括号 `{var}` 与双花括号 `{{var}}`）：
+
+  | 变量 | 含义 |
+  | --- | --- |
+  | `{device}` | 设备备注名 |
+  | `{event}` / `{event_type}` | 事件中文名 / 枚举名 |
+  | `{sender}` | 发送方号码 / 来电号码 |
+  | `{sim}` | 卡槽名（优先使用自定义 SIM 名称） |
+  | `{otp}` | 智能提取的验证码 |
+  | `{content}` | 短信或事件正文 |
+  | `{time}` | 格式化时间（`yyyy-MM-dd HH:mm:ss`） |
+  | `{battery}` | 电量百分比（如 `20%`） |
+
+- **多机配置迁移**：在旧手机 **「设置 → 配置导入导出」** 导出 JSON（迁移自用时可取消勾选「脱敏导出密钥」），发送到新手机后点击导入即可一键同步全部通道、规则与设置（含自定义 SIM 名称）。
+
+---
+
+## 目录结构
+
+```text
+app/src/main/java/com/smsrelay/app/
+├── model/       # 数据模型（EventType / ChannelConfig / ForwardRule / RelayEvent / ForwardLog / AppSettings）
+├── contracts/   # 核心接口契约（RelayRepository / PushDispatcher / RuleEngine / DeviceHealthProvider / EventPipelineContract）
+├── domain/      # 领域逻辑（OtpExtractor / TemplateRenderer / DefaultRuleEngine）
+├── push/        # 5 大推送通道与 OkHttp 工厂（Telegram / WeComApp / WeComBot / FeishuBot / GenericWebhook）
+├── data/        # SQLite 持久化仓库与 JSON 导入导出编解码（RelayDatabaseHelper / ConfigJsonCodec / DefaultRelayRepository）
+├── receiver/    # 广播接收器（SmsReceiver / CallStateReceiver / BootReceiver / ScreenOffWakeupReceiver）
+├── service/     # 前台服务、三重监听、熄屏锁与离线重试（RelayForegroundService / SmsContentObserver / SmsNotificationListenerService / WakeLockGuard / BatteryMonitor / EventPipeline / ForwardWorker）
+└── ui/          # Jetpack Compose Material 3 界面（theme / components / viewmodel / screens）
+```
+
+---
+
+## 常见问题排查
+
+| 现象 | 排查建议 |
+| --- | --- |
+| 华为/荣耀收不到验证码短信 | 关闭系统「信息 → 设置 → 高级 → 验证码安全保护」，并开启「通知使用权（短信兜底）」 |
+| 亮屏转发正常，黑屏不转发 | 确认「设置 → 熄屏防休眠守护」已开启；关闭系统省电模式；在系统启动管理中将信递设为「手动管理」并允许后台活动 |
+| Telegram 测试超时 | 避免使用国内受阻的 `*.workers.dev`，改为给 Cloudflare Worker 绑定自己的域名（Custom Domain） |
+| 企微自建应用报 `60020` | 出口 IP 未加入企微可信 IP 白名单，需通过固定公网 IP 服务器反代并在后台填写该 IPv4 |
+| 模拟短信正常但真实短信无记录 | 检查首页权限体检卡是否全部就绪，以及「设置 → 监听事件 → 监听短信」是否开启 |
+
+---
+
+## 许可证
+
+仅供个人学习与合法自用，请遵守当地法律法规及电信/即时通讯平台服务条款。
