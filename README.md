@@ -226,4 +226,4 @@ app/src/main/java/com/smsrelay/app/
 
 ## 许可证
 
-仅供个人学习与合法自用，请遵守当地法律法规及电信/即时通讯平台服务条款。
+本项目基于 [GNU General Public License v3.0](LICENSE) 开源。请遵守当地法律法规及电信/即时通讯平台服务条款。
