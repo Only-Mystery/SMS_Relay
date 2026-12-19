@@ -370,6 +370,13 @@ class MainViewModel(
         }
     }
 
+    fun openNotificationListenerSettings(context: android.content.Context) {
+        val opened = container?.deviceHealthProvider?.openNotificationListenerSettings(context) ?: false
+        if (!opened) {
+            emitMessage("未能打开通知使用权设置，请前往系统设置手动开启")
+        }
+    }
+
     companion object {
         fun provideFactory(): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")

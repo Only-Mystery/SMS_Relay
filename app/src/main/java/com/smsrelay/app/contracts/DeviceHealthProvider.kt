@@ -37,7 +37,8 @@ data class HealthReport(
     val manufacturer: String,
     val model: String,
     val androidVersion: String,
-    val checkedAt: Long = System.currentTimeMillis()
+    val checkedAt: Long = System.currentTimeMillis(),
+    val notificationListenerEnabled: Boolean = false
 )
 
 interface DeviceHealthProvider {
@@ -46,4 +47,5 @@ interface DeviceHealthProvider {
     fun readBatterySnapshot(): BatterySnapshot
     fun openHuaweiStartupManager(context: Context): Boolean
     fun openBatteryOptimizationSettings(context: Context): Boolean
+    fun openNotificationListenerSettings(context: Context): Boolean
 }

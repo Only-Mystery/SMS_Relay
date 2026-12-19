@@ -84,6 +84,7 @@ fun OverviewScreen(
     onRequestPermissions: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenHuaweiStartup: () -> Unit,
+    onOpenNotificationListener: () -> Unit = {},
     onTriggerSimulatedSms: () -> Unit,
     onRefreshHealth: () -> Unit,
     onNavigateToLogs: () -> Unit,
@@ -108,6 +109,7 @@ fun OverviewScreen(
             HeroServiceCard(
                 masterEnabled = settings.masterEnabled,
                 serviceRunning = healthReport?.serviceRunning ?: false,
+                notificationListenerEnabled = healthReport?.notificationListenerEnabled ?: false,
                 deviceAlias = settings.deviceAlias,
                 activeChannels = stats.enabledChannelCount,
                 activeRules = stats.enabledRuleCount,
@@ -269,6 +271,7 @@ fun OverviewScreen(
                 healthReport = healthReport,
                 onRequestPermissions = onRequestPermissions,
                 onOpenBatterySettings = onOpenBatterySettings,
+                onOpenNotificationListener = onOpenNotificationListener,
                 onOpenHuaweiStartup = onOpenHuaweiStartup
             )
         }
@@ -323,6 +326,7 @@ fun OverviewScreen(
 private fun HeroServiceCard(
     masterEnabled: Boolean,
     serviceRunning: Boolean,
+    notificationListenerEnabled: Boolean,
     deviceAlias: String,
     activeChannels: Int,
     activeRules: Int,
@@ -332,6 +336,11 @@ private fun HeroServiceCard(
         Brush.linearGradient(colors = listOf(BrandIndigoDeep, BrandIndigo, BrandCyan))
     } else {
         Brush.linearGradient(colors = listOf(Color(0xFF334155), Color(0xFF475569)))
+    }
+    val captureModeLabel = if (notificationListenerEnabled) {
+        "广播 + 短信库 + 通知 三重监听"
+    } else {
+        "广播 + 短信库 双重监听"
     }
 
     Box(
@@ -345,9 +354,10 @@ private fun HeroServiceCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -368,9 +378,13 @@ private fun HeroServiceCard(
                             color = Color.White
                         )
                         Text(
-                            text = "${deviceAlias.ifBlank { AppSettings.DEFAULT_DEVICE_ALIAS }} · $activeChannels 个通道 · $activeRules 条规则",
+                            text = if (masterEnabled) {
+                                captureModeLabel
+                            } else {
+                                "${deviceAlias.ifBlank { AppSettings.DEFAULT_DEVICE_ALIAS }} · $activeChannels 个通道 · $activeRules 条规则"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -393,7 +407,13 @@ private fun HeroServiceCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HeroBadge(text = if (masterEnabled) "自动捕获短信 / 来电 / 电量" else "开启开关后恢复实时监听")
+                HeroBadge(
+                    text = if (masterEnabled) {
+                        "${deviceAlias.ifBlank { AppSettings.DEFAULT_DEVICE_ALIAS }} · $activeChannels 通道 · $activeRules 规则"
+                    } else {
+                        "开启开关后恢复实时监听"
+                    }
+                )
                 HeroBadge(text = "信递 SmsRelay")
             }
         }
@@ -504,12 +524,14 @@ private fun HealthCheckCard(
     healthReport: HealthReport?,
     onRequestPermissions: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenNotificationListener: () -> Unit,
     onOpenHuaweiStartup: () -> Unit
 ) {
     val ext = SmsRelayThemeTokens.colors
     val permissions = healthReport?.permissions.orEmpty()
     val missingCount = permissions.count { !it.granted } +
-        (if (healthReport?.ignoringBatteryOptimizations == false) 1 else 0)
+        (if (healthReport?.ignoringBatteryOptimizations == false) 1 else 0) +
+        (if (healthReport?.notificationListenerEnabled == false) 1 else 0)
 
     SectionCard(contentPadding = PaddingValues(16.dp)) {
         Row(
@@ -576,6 +598,52 @@ private fun HealthCheckCard(
                 actionLabel = "去设置",
                 onAction = onOpenBatterySettings
             )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = ext.cardBorder)
+
+            HealthItemRow(
+                title = "通知使用权（验证码/5G短信兜底）",
+                subtitle = "系统拦截广播时自动从短信通知提取转发",
+                granted = healthReport?.notificationListenerEnabled ?: false,
+                actionLabel = "去开启",
+                onAction = onOpenNotificationListener
+            )
+        }
+
+        if (healthReport?.isHuaweiOrHonor == true) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = ext.warningContainer,
+                border = BorderStroke(1.dp, ext.warning.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = ext.warning,
+                        modifier = Modifier.size(18.dp).padding(top = 1.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "华为/荣耀验证码短信收不到？",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = ext.onWarningContainer,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "请前往系统「信息 → 右上角设置 → 高级 → 关闭“验证码安全保护”」，并开启上方「通知使用权」兜底监听。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.onWarningContainer
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

@@ -122,6 +122,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenHuaweiStartup = {
                         viewModel.openHuaweiStartupManager(this@MainActivity)
+                    },
+                    onOpenNotificationListener = {
+                        viewModel.openNotificationListenerSettings(this@MainActivity)
                     }
                 )
             }
@@ -164,7 +167,8 @@ private fun SmsRelayApp(
     onRequestPermissions: () -> Unit,
     onToggleMaster: (Boolean) -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onOpenHuaweiStartup: () -> Unit
+    onOpenHuaweiStartup: () -> Unit,
+    onOpenNotificationListener: () -> Unit
 ) {
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val rules by viewModel.rules.collectAsStateWithLifecycle()
@@ -345,6 +349,7 @@ private fun SmsRelayApp(
                     onRequestPermissions = onRequestPermissions,
                     onOpenBatterySettings = onOpenBatterySettings,
                     onOpenHuaweiStartup = onOpenHuaweiStartup,
+                    onOpenNotificationListener = onOpenNotificationListener,
                     onTriggerSimulatedSms = { viewModel.triggerSimulatedSms() },
                     onRefreshHealth = { viewModel.refreshHealth() },
                     onNavigateToLogs = { currentTab = MainTab.LOGS },

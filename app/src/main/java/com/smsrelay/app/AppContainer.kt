@@ -13,11 +13,15 @@ import com.smsrelay.app.domain.TemplateRenderer
 import com.smsrelay.app.push.DefaultPushDispatcher
 import com.smsrelay.app.service.DefaultDeviceHealthProvider
 import com.smsrelay.app.service.EventPipeline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Dependency container shared across Application, Services, Receivers, Workers, and UI.
  */
 interface AppContainer {
+    val appScope: CoroutineScope
     val repository: RelayRepository
     val pushDispatcher: PushDispatcher
     val ruleEngine: RuleEngine
@@ -27,6 +31,8 @@ interface AppContainer {
 
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
+
+    override val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val relayRepository: DefaultRelayRepository by lazy {
         DefaultRelayRepository(appContext)

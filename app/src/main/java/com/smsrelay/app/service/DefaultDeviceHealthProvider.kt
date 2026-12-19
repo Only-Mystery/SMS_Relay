@@ -107,8 +107,26 @@ class DefaultDeviceHealthProvider(
             isHuaweiOrHonor = isHuaweiOrHonor,
             manufacturer = manufacturer,
             model = Build.MODEL ?: "",
-            androidVersion = "Android ${Build.VERSION.RELEASE ?: ""} (API ${Build.VERSION.SDK_INT})"
+            androidVersion = "Android ${Build.VERSION.RELEASE ?: ""} (API ${Build.VERSION.SDK_INT})",
+            notificationListenerEnabled = isNotificationListenerEnabled()
         )
+    }
+
+    private fun isNotificationListenerEnabled(): Boolean {
+        return try {
+            val flat = Settings.Secure.getString(
+                appContext.contentResolver,
+                "enabled_notification_listeners"
+            ).orEmpty()
+            if (flat.isBlank()) return false
+            val pkg = appContext.packageName
+            flat.split(":").any { entry ->
+                val component = ComponentName.unflattenFromString(entry)
+                component?.packageName == pkg || entry.contains(pkg)
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override fun readSimSlots(): List<SimSlotInfo> {
@@ -193,6 +211,15 @@ class DefaultDeviceHealthProvider(
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         if (tryStartActivity(context, listIntent)) return true
+
+        return openAppDetailsSettings(context)
+    }
+
+    override fun openNotificationListenerSettings(context: Context): Boolean {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (tryStartActivity(context, intent)) return true
 
         return openAppDetailsSettings(context)
     }

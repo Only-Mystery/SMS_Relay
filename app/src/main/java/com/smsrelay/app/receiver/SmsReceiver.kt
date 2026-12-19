@@ -5,8 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.smsrelay.app.AppContainerHolder
 import com.smsrelay.app.model.EventType
@@ -26,10 +28,14 @@ class SmsReceiver : BroadcastReceiver() {
 
         val messages = try {
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            Log.e(TAG, "SmsReceiver failed to parse PDUs: ${t.message}", t)
             null
         }
-        if (messages.isNullOrEmpty()) return
+        if (messages.isNullOrEmpty()) {
+            Log.i(TAG, "SmsReceiver received SMS_RECEIVED with 0 PDUs")
+            return
+        }
 
         // Concatenate multi-part SMS grouped by originating address while preserving arrival order.
         val groupedBodies = LinkedHashMap<String, StringBuilder>()
@@ -54,34 +60,57 @@ class SmsReceiver : BroadcastReceiver() {
         if (groupedBodies.isEmpty()) return
 
         val simResolution = resolveSimSlotAndLabel(context, intent)
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
+        val container = AppContainerHolder.instance
+        if (container == null) {
+            Log.e(TAG, "SmsReceiver: AppContainerHolder.instance is null; dropping ${groupedBodies.size} SMS")
+            return
+        }
 
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        Log.i(
+            TAG,
+            "SmsReceiver received ${messages.size} PDU(s) -> ${groupedBodies.size} SMS, sim=${simResolution.label.ifBlank { "unknown" }}"
+        )
+
+        val wakeLock = acquireWakeLock(context.applicationContext)
+        val now = System.currentTimeMillis()
+        val events = groupedBodies.map { (sender, contentBuilder) ->
+            val content = contentBuilder.toString()
+            Log.i(
+                TAG,
+                "SmsReceiver dispatch senderLen=${sender.length} bodyLen=${content.length} slot=${simResolution.slotIndex}"
+            )
+            RelayEvent(
+                id = UUID.randomUUID().toString(),
+                type = EventType.SMS,
+                title = "短信 · $sender",
+                content = content,
+                sender = sender,
+                simSlot = simResolution.slotIndex,
+                simLabel = simResolution.label,
+                timestamp = groupedTimestamps[sender] ?: now,
+                deviceAlias = ""
+            )
+        }
+
+        // Dispatch on appScope so HTTP forwarding is NOT cancelled when goAsync() finishes.
+        val dispatchJob = container.appScope.launch {
             try {
-                withTimeoutOrNull(RECEIVER_TIMEOUT_MS) {
-                    val container = AppContainerHolder.instance ?: return@withTimeoutOrNull
-                    val deviceAlias = container.repository.settings.value.deviceAlias
-                    val now = System.currentTimeMillis()
-                    for ((sender, contentBuilder) in groupedBodies) {
-                        val content = contentBuilder.toString()
-                        val eventTimestamp = groupedTimestamps[sender] ?: now
-                        val event = RelayEvent(
-                            id = UUID.randomUUID().toString(),
-                            type = EventType.SMS,
-                            title = "短信 · $sender",
-                            content = content,
-                            sender = sender,
-                            simSlot = simResolution.slotIndex,
-                            simLabel = simResolution.label,
-                            timestamp = eventTimestamp,
-                            deviceAlias = deviceAlias
-                        )
-                        container.eventPipeline.submitEvent(event)
-                    }
+                for (event in events) {
+                    container.eventPipeline.submitEvent(event)
                 }
-            } catch (_: Exception) {
-                // Prevent receiver crashes on unexpected failures.
+            } catch (t: Throwable) {
+                Log.e(TAG, "SmsReceiver dispatch error: ${t.message}", t)
+            } finally {
+                releaseWakeLock(wakeLock)
+            }
+        }
+
+        val pendingResult = goAsync()
+        waiterScope.launch {
+            try {
+                withTimeoutOrNull(GO_ASYNC_WAIT_MS) {
+                    dispatchJob.join()
+                }
             } finally {
                 try {
                     pendingResult.finish()
@@ -89,6 +118,29 @@ class SmsReceiver : BroadcastReceiver() {
                     // Already finished.
                 }
             }
+        }
+    }
+
+    private fun acquireWakeLock(appContext: Context): PowerManager.WakeLock? {
+        return try {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return null
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "SmsReceiver failed to acquire wakelock: ${t.message}")
+            null
+        }
+    }
+
+    private fun releaseWakeLock(wakeLock: PowerManager.WakeLock?) {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock.release()
+            }
+        } catch (_: Throwable) {
+            // Already released.
         }
     }
 
@@ -160,6 +212,7 @@ class SmsReceiver : BroadcastReceiver() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun readIntExtra(bundle: android.os.Bundle, key: String): Int {
         if (!bundle.containsKey(key)) return -1
         return try {
@@ -175,6 +228,10 @@ class SmsReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val RECEIVER_TIMEOUT_MS = 8_500L
+        private const val TAG = "SmsRelay"
+        private const val WAKE_LOCK_TAG = "SmsRelay:SmsWakeLock"
+        private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
+        private const val GO_ASYNC_WAIT_MS = 7_000L
+        private val waiterScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

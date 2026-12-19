@@ -7,35 +7,71 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Telephony
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.smsrelay.app.AppContainerHolder
 import com.smsrelay.app.R
 import com.smsrelay.app.contracts.RelayStats
 import com.smsrelay.app.model.AppSettings
+import com.smsrelay.app.receiver.SmsReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class RelayForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var batteryMonitor: BatteryMonitor? = null
+    private var dynamicSmsReceiver: SmsReceiver? = null
+    private var smsContentObserver: SmsContentObserver? = null
 
     override fun onCreate() {
         super.onCreate()
         _isServiceRunning.value = true
         ensureNotificationChannel()
         startForegroundInternal(buildNotification(RelayStats(), AppSettings()))
+
+        // Layer 1 (backup to manifest receiver): dynamic SMS_RECEIVED BroadcastReceiver.
+        try {
+            val receiver = SmsReceiver()
+            val filter = IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION).apply {
+                priority = 999
+            }
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            dynamicSmsReceiver = receiver
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to register dynamic SmsReceiver: ${t.message}", t)
+        }
+
+        // Layer 2: ContentObserver watching content://sms + 5s sweep coroutine.
+        val observer = SmsContentObserver(this)
+        observer.register()
+        smsContentObserver = observer
+        serviceScope.launch {
+            while (isActive) {
+                delay(SMS_SWEEP_INTERVAL_MS)
+                observer.scanNewMessages()
+            }
+        }
 
         val monitor = BatteryMonitor(
             settingsProvider = {
@@ -51,6 +87,7 @@ class RelayForegroundService : Service() {
         batteryMonitor = monitor
 
         observeStatsForNotification()
+        Log.i(TAG, "RelayForegroundService started with dynamic SmsReceiver + SmsContentObserver")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,8 +107,21 @@ class RelayForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        dynamicSmsReceiver?.let { receiver ->
+            try {
+                unregisterReceiver(receiver)
+            } catch (_: Throwable) {
+                // Receiver already unregistered.
+            }
+        }
+        dynamicSmsReceiver = null
+
+        smsContentObserver?.unregister()
+        smsContentObserver = null
+
         batteryMonitor?.unregister(this)
         batteryMonitor = null
+
         serviceScope.cancel()
         _isServiceRunning.value = false
         super.onDestroy()
@@ -166,6 +216,8 @@ class RelayForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "SmsRelay"
+        private const val SMS_SWEEP_INTERVAL_MS = 5_000L
         const val CHANNEL_ID = "relay_service_channel"
         const val CHANNEL_NAME = "后台转发监听"
         const val CHANNEL_DESCRIPTION = "保持信递在后台稳定监听短信、来电与电量事件"
