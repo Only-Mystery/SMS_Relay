@@ -28,8 +28,12 @@ Thumbs.db
 # Keys & Secrets
 *.jks
 *.keystore
+keystore/
 keystore.properties
 google-services.json
+
+# Release artifacts
+releases/
 
 # Logs / temp
 *.log
