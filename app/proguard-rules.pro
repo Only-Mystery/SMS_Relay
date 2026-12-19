@@ -25,5 +25,22 @@
     public static ** valueOf(java.lang.String);
 }
 
+# Keep Room / WorkManager / Startup / ViewModel constructors under R8 full mode
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
+}
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class * extends androidx.startup.Initializer {
+    public <init>();
+}
+-keep class * extends androidx.lifecycle.ViewModel { *; }
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
 # Keep org.json reflective / public API usage clean
 -keep class org.json.** { *; }

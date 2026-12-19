@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.smsrelay.app.BuildConfig
 import com.smsrelay.app.contracts.ImportSummary
 import com.smsrelay.app.contracts.SimSlotInfo
 import com.smsrelay.app.model.AppSettings
@@ -458,7 +459,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "信递 SmsRelay v1.0.0",
+                            text = "信递 SmsRelay v${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelLarge,
                             color = ext.textTertiary
                         )
