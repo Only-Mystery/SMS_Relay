@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">信递</string>
+    <string name="app_full_name">信递 · SmsRelay</string>
+    <string name="notification_channel_id">smsrelay_foreground_channel</string>
+    <string name="notification_channel_name">后台转发监听</string>
+    <string name="notification_channel_description">保持信递在后台稳定监听短信、来电与电量事件</string>
+</resources>
