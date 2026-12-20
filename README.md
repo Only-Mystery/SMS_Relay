@@ -15,8 +15,8 @@
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-10B981?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2%20%C2%B7%20Jetpack%20Compose-2563EB?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Design-Material%203-0891B2?style=flat-square" alt="Material 3" />
-  <img src="https://img.shields.io/badge/Version-v1.0.1-1D4ED8?style=flat-square" alt="v1.0.1" />
-  <img src="https://img.shields.io/badge/License-GPLv3-64748B?style=flat-square" alt="GPLv3" />
+  <a href="https://github.com/Only-Mystery/SMS_Relay/releases"><img src="https://img.shields.io/badge/Release-v1.0.1-1D4ED8?style=flat-square&logo=github&logoColor=white" alt="Release v1.0.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-64748B?style=flat-square" alt="GPLv3" /></a>
 </p>
 
 <p>
@@ -291,14 +291,11 @@ flowchart LR
 - **运行环境**：Android 8.0+（`minSdk = 26`，`targetSdk = 35`，`compileSdk = 37`）
 - **构建工具**：JDK 17+（已在 JDK 25 / Android Studio JBR 验证）、Gradle 9.6.0、AGP 9.5.2、Kotlin 2.2.10
 
-### 直接安装预编译 Release APK
+### 下载预编译 Release APK
 
-仓库 `releases/` 目录已附带签名压缩版安装包（仅约 1.8 MB）：
-- [`releases/SmsRelay-v1.0.1-release.apk`](releases/SmsRelay-v1.0.1-release.apk)
-
-通过 ADB 直接安装（使用 `-r` 可保留已有配置与日志）：
+前往 **[GitHub Releases](https://github.com/Only-Mystery/SMS_Relay/releases)** 下载最新版签名压缩安装包（如 `SmsRelay-v1.0.1-release.apk`，约 1.8 MB），直接在手机上安装，或通过 ADB 安装（使用 `-r` 可保留已有配置与日志）：
 ```bash
-adb install -r releases/SmsRelay-v1.0.1-release.apk
+adb install -r SmsRelay-v1.0.1-release.apk
 ```
 
 ### 从源码本地构建
