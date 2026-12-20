@@ -1,6 +1,245 @@
-# 信递 · SmsRelay
+<div align="center">
 
-一款简明、可靠、高完成度的原生 Android 短信转发应用（**Kotlin + Jetpack Compose + Material 3**）。安装在手机上即可脱离电脑 24 小时独立运行，实时捕获 **短信（含双卡与验证码）、来电/未接来电、电池告警**，并稳定推送到 **Telegram、企业微信（直推个人微信）、飞书、Bark / Server酱 / 钉钉 / PushPlus 等自定义 Webhook**。
+<img src="docs/images/hero-showcase.png" alt="信递 SmsRelay 产品主视觉与实机运行效果图" width="100%" />
+
+<br />
+
+<h1>信递 · SmsRelay</h1>
+
+<p>
+  <strong>一款简明、可靠、高完成度的原生 Android 短信转发应用</strong><br />
+  脱离电脑 24 小时独立运行，稳定捕获 <strong>双卡短信 / 验证码 · 来电 / 未接来电 · 电池告警</strong>，实时推送至多端
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-10B981?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Kotlin-2.2%20%C2%B7%20Jetpack%20Compose-2563EB?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
+  <img src="https://img.shields.io/badge/Design-Material%203-0891B2?style=flat-square" alt="Material 3" />
+  <img src="https://img.shields.io/badge/Version-v1.0.1-1D4ED8?style=flat-square" alt="v1.0.1" />
+  <img src="https://img.shields.io/badge/License-GPLv3-64748B?style=flat-square" alt="GPLv3" />
+</p>
+
+<p>
+  <a href="#产品效果图演示数据">效果图预览</a> ·
+  <a href="#完整产品运行截图">完整运行截图</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#架构与捕获链路">工作原理</a> ·
+  <a href="#环境要求与构建安装">安装与构建</a> ·
+  <a href="#使用说明">通道配置指南</a> ·
+  <a href="#常见问题排查">常见问题</a>
+</p>
+
+</div>
+
+---
+
+## 简介
+
+**信递（SmsRelay）** 专为备用机、双卡手机及国产 ROM（尤其华为/荣耀 HarmonyOS & EMUI）深度优化。安装在手机上即可脱离电脑与第三方云服务，完全本地优先、24 小时稳定值守，将重要短信、智能提取的验证码、未接来电和低电量提醒实时并发推送到：
+
+- **Telegram Bot**（支持 HTML / MarkdownV2、Cloudflare Worker 反代、HTTP / SOCKS5 代理）
+- **企业微信自建应用**（配合微信插件直推**个人微信**，支持固定 IP 反代与 Token 自动刷新）
+- **企业微信群机器人**（支持 Markdown / 纯文本）
+- **飞书自定义机器人**（支持 HMAC-SHA256 加签与按事件自动配色的 Interactive 验证码卡片）
+- **通用自定义 Webhook**（内置 **Bark / Server酱 / 钉钉 / PushPlus** 一键预设，支持任意 GET / POST）
+
+---
+
+## 产品效果图（演示数据）
+
+### 多端实时推送效果（真实消息模板渲染）
+
+下图展示一条招商银行验证码短信从备用机三重捕获、智能提取 `482916` 验证码、命中「银行与支付验证码优先通道」规则，到 **Telegram / 飞书卡片 / 个人微信** 并发毫秒级送达的实际呈现效果：
+
+<p align="center">
+  <img src="docs/images/push-preview.png" alt="多端实时推送效果图：Telegram、飞书交互卡片与个人微信直推" width="100%" />
+</p>
+
+### 浅色 / 深色双主题对比
+
+原生 Jetpack Compose + Material 3 设计语言，支持 Edge-to-Edge 沉浸布局以及 **跟随系统 / 浅色 / 深色** 主题实时切换：
+
+<p align="center">
+  <img src="docs/images/theme-showcase.png" alt="信递 SmsRelay 浅色与深色双主题对比效果图" width="100%" />
+</p>
+
+---
+
+## 完整产品运行截图
+
+> 以下全部截图均由真实运行中的 **信递 SmsRelay v1.0.1** 实机（Emulator）捕获；界面中的号码、验证码、Webhook、Token 及账单内容均为本地构造的脱敏演示数据。点击任意截图可查看高清大图。
+
+### 一、四大核心主界面
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/overview-light.png">
+        <img src="docs/images/screens/overview-light.png" alt="总览首页" width="100%" />
+      </a>
+      <br />
+      <strong>总览首页</strong><br />
+      <sub>三重监听状态 · 实时指标 · SIM/电量 · 权限保活全绿体检</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/channels.png">
+        <img src="docs/images/screens/channels.png" alt="推送通道列表" width="100%" />
+      </a>
+      <br />
+      <strong>推送通道</strong><br />
+      <sub>多通道并发启用 · 毫秒级延迟测试状态与快捷操作</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/rules.png">
+        <img src="docs/images/screens/rules.png" alt="转发规则" width="100%" />
+      </a>
+      <br />
+      <strong>转发规则</strong><br />
+      <sub>全量开关 · 白名单/黑名单正则 · 按 SIM 卡槽可视化分流</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/logs-expanded.png">
+        <img src="docs/images/screens/logs-expanded.png" alt="转发日志展开详情" width="100%" />
+      </a>
+      <br />
+      <strong>转发日志（展开详情）</strong><br />
+      <sub>OTP 胶囊一键复制 · 命中规则 · 多通道 HTTP 状态与耗时</sub>
+    </td>
+  </tr>
+</table>
+
+### 二、通道配置、模板预览与规则沙盒
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/channel-picker.png">
+        <img src="docs/images/screens/channel-picker.png" alt="选择推送通道类型" width="100%" />
+      </a>
+      <br />
+      <strong>五大推送通道选择</strong><br />
+      <sub>TG / 企微应用 / 企微群 / 飞书 / 通用 Webhook 预设</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/channel-editor-telegram.png">
+        <img src="docs/images/screens/channel-editor-telegram.png" alt="Telegram 通道编辑器" width="100%" />
+      </a>
+      <br />
+      <strong>通道参数与即时测试</strong><br />
+      <sub>HTML / MarkdownV2 · 静默发送 · 反代与代理配置</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/rules-template.png">
+        <img src="docs/images/screens/rules-template.png" alt="消息模板与实时预览" width="100%" />
+      </a>
+      <br />
+      <strong>自定义模板与实时预览</strong><br />
+      <sub>一键插入变量 Chips · 银行验证码渲染效果所见即所得</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/rule-editor-sandbox.png">
+        <img src="docs/images/screens/rule-editor-sandbox.png" alt="规则即时匹配测试沙盒" width="100%" />
+      </a>
+      <br />
+      <strong>规则即时匹配测试沙盒</strong><br />
+      <sub>实时验证关键词与正则命中结果 · 指定目标通道与优先级</sub>
+    </td>
+  </tr>
+</table>
+
+### 三、最近转发、失败重试与系统设置
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/overview-recent.png">
+        <img src="docs/images/screens/overview-recent.png" alt="总览最近转发预览" width="100%" />
+      </a>
+      <br />
+      <strong>首页最近转发预览</strong><br />
+      <sub>保活快捷入口 · 短信/来电状态 · 验证码置顶高亮复制</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/logs-retry.png">
+        <img src="docs/images/screens/logs-retry.png" alt="失败诊断与一键重发" width="100%" />
+      </a>
+      <br />
+      <strong>失败诊断与一键重发</strong><br />
+      <sub>中文网络诊断 · 单独/批量重发 · 快递码与低电量事件</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/settings-top.png">
+        <img src="docs/images/screens/settings-top.png" alt="设备标识与双卡别名设置" width="100%" />
+      </a>
+      <br />
+      <strong>设备标识与事件开关</strong><br />
+      <sub>自定义 SIM 1 / SIM 2 别名 · 短信/来电/低电量阈值控制</sub>
+    </td>
+    <td align="center" width="25%">
+      <a href="docs/images/screens/settings-bottom.png">
+        <img src="docs/images/screens/settings-bottom.png" alt="熄屏防休眠与备份迁移" width="100%" />
+      </a>
+      <br />
+      <strong>熄屏守护与配置迁移</strong><br />
+      <sub>防休眠心跳 · 重试与去重窗口 · 主题切换 · JSON 导入导出</sub>
+    </td>
+  </tr>
+</table>
+
+### 四、深色模式实机截图
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="docs/images/screens/overview-dark.png">
+        <img src="docs/images/screens/overview-dark.png" alt="深色模式总览" width="55%" />
+      </a>
+      <br />
+      <strong>总览首页（深色模式）</strong><br />
+      <sub>低眩光暗夜配色 · 完整指标、SIM 别名与保活状态</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="docs/images/screens/logs-dark.png">
+        <img src="docs/images/screens/logs-dark.png" alt="深色模式转发日志" width="55%" />
+      </a>
+      <br />
+      <strong>转发日志（深色模式）</strong><br />
+      <sub>展开查看验证码、命中规则与各通道延迟明细</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 架构与捕获链路
+
+```mermaid
+flowchart LR
+    subgraph Capture["三重冗余捕获层"]
+        A1["高优先级广播<br/>静态 + 前台动态注册"]
+        A2["短信库监听与补扫<br/>SmsContentObserver"]
+        A3["系统短信通知兜底<br/>NotificationListener"]
+        A4["来电 / 电池事件<br/>CallState & BatteryMonitor"]
+    end
+
+    subgraph Core["本地处理引擎"]
+        B1["15s 跨层去重"]
+        B2["智能 OTP 验证码提取"]
+        B3["规则引擎<br/>SIM卡槽 · 白/黑名单 · 正则"]
+    end
+
+    subgraph Push["多通道并发推送与持久化"]
+        C1["Telegram / 企微应用 / 企微群<br/>飞书卡片 / 自定义 Webhook"]
+        C2["SQLite 日志留存<br/>自动保留最近 500 条"]
+        C3["WorkManager 断网恢复<br/>指数退避自动重试"]
+    end
+
+    A1 & A2 & A3 --> B1
+    A4 --> B3
+    B1 --> B2 --> B3 --> C1
+    C1 --> C2
+    C1 -. "失败/断网" .-> C3 -. "恢复重发" .-> C1
+```
 
 ---
 
@@ -11,7 +250,7 @@
 - **第 1 层 · 高优先级广播**：静态（`priority=2147483647`）+ 前台服务内动态注册（`RECEIVER_EXPORTED`）双管齐下，支持多段长短信 PDU 自动拼接与双卡槽位/运营商识别。
 - **第 2 层 · 短信库监听与轮询**：`SmsContentObserver` 监听 `content://sms` 变动并在后台周期补扫（启动时记录 `MAX(_id)` 基线，绝不重发历史旧短信）。
 - **第 3 层 · 系统短信通知栏兜底**：`SmsNotificationListenerService` 仅白名单监听系统信息应用（华为/荣耀/小米/OPPO/vivo/三星/Google 信息等），兜底 5G 消息/RCS 与受保护的验证码通知。
-- **跨层去重**：在 15 秒窗口内对归一化后的短信内容自动去重（兼容通知栏显示联系人名而短信库显示号码的情况），同一条短信严格只转发一次。
+- **跨层去重**：在可配置窗口（默认 15 秒，支持 0–30 秒调节）内对归一化后的短信内容自动去重（兼容通知栏显示联系人名而短信库显示号码的情况），同一条短信严格只转发一次。
 
 ### 2. 熄屏防休眠守护 & 离线可靠性
 - **熄屏防休眠守护**（默认开启，不亮屏，可在设置中开关）：
@@ -19,7 +258,7 @@
   - `AlarmManager` 每 60 秒发送 `ELAPSED_REALTIME_WAKEUP` 心跳脉冲，绕过 Doze 深度休眠。
   - 每次事件派发与重试全程持有 CPU/Wi-Fi 锁，确保弱网或代理下 HTTP 请求不会在黑屏中断。
   - 自动检测标准 Android 省电模式与华为 `power_saving_on=1`，在总览体检卡提示一键关闭。
-- **持久化与离线重试**：SQLite 本地存储（自动保留最近 500 条日志）+ `WorkManager` 断网恢复指数退避自动重发 + 失败日志一键重发。
+- **持久化与离线重试**：SQLite 本地存储（自动保留最近 500 条日志）+ `WorkManager` 断网恢复指数退避自动重发 + 失败日志单通道/一键批量重发。
 
 ### 3. 五大内置推送通道
 所有通道均支持一键发送测试消息、毫秒级延迟统计及中文错误诊断：
@@ -37,7 +276,7 @@
 - **灵活规则**：支持按事件类型、SIM 卡槽（全部 / SIM 1 / SIM 2）、匹配模式（全部 / 白名单 / 黑名单）、匹配字段（发送方 / 内容 / 两者）、多关键词或正则表达式分流，内置实时匹配测试沙盒。
 - **智能验证码提取 (OTP)**：自动识别中英文 4–8 位验证码，过滤年份/日期/手机号/金额，在日志和通知卡片中置顶高亮并支持点击复制。
 - **自定义消息模板**：支持单/双花括号变量（如 `{otp}` / `{{otp}}`）与实时效果预览。
-- **自定义 SIM 1 / SIM 2 名称**：在设置中为卡槽指定易读别名（如「主卡-工作」「副卡-银行」），全局联动总览、规则、日志与推送模板 `{sim}`。
+- **自定义 SIM 1 / SIM 2 名称**：在设置中为卡槽指定易读别名（如「主卡-移动」「副卡-银行」），全局联动总览、规则、日志与推送模板 `{sim}`。
 - **配置导入导出**：支持导出/导入 JSON 配置包（可勾选脱敏密钥），多台备用机 10 秒完成迁移。
 
 ### 5. 现代极简 Material 3 界面
@@ -52,7 +291,17 @@
 - **运行环境**：Android 8.0+（`minSdk = 26`，`targetSdk = 35`，`compileSdk = 37`）
 - **构建工具**：JDK 17+（已在 JDK 25 / Android Studio JBR 验证）、Gradle 9.6.0、AGP 9.5.2、Kotlin 2.2.10
 
-### 本地构建
+### 直接安装预编译 Release APK
+
+仓库 `releases/` 目录已附带签名压缩版安装包（仅约 1.8 MB）：
+- [`releases/SmsRelay-v1.0.1-release.apk`](releases/SmsRelay-v1.0.1-release.apk)
+
+通过 ADB 直接安装（使用 `-r` 可保留已有配置与日志）：
+```bash
+adb install -r releases/SmsRelay-v1.0.1-release.apk
+```
+
+### 从源码本地构建
 1. 克隆仓库后，在项目根目录创建 `local.properties`（已加入 `.gitignore`，切勿提交）：
    ```properties
    sdk.dir=你的Android_SDK路径
@@ -67,11 +316,11 @@
    # macOS / Linux
    ./gradlew testDebugUnitTest assembleDebug --no-daemon
    ```
-3. 通过 ADB 安装（推荐使用 `-r` 保留已有配置与日志）：
+3. 通过 ADB 安装：
    ```bash
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
-   APK 输出路径：`app/build/outputs/apk/debug/app-debug.apk`
+   Debug APK 输出路径：`app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
@@ -192,7 +441,7 @@
   | `{time}` | 格式化时间（`yyyy-MM-dd HH:mm:ss`） |
   | `{battery}` | 电量百分比（如 `20%`） |
 
-- **多机配置迁移**：在旧手机 **「设置 → 配置导入导出」** 导出 JSON（迁移自用时可取消勾选「脱敏导出密钥」），发送到新手机后点击导入即可一键同步全部通道、规则与设置（含自定义 SIM 名称）。
+- **多机配置迁移**：在旧手机 **「设置 → 数据与备份 → 导入 / 导出」** 导出 JSON（迁移自用时可取消勾选「脱敏导出密钥」），发送到新手机后点击导入即可一键同步全部通道、规则与设置（含自定义 SIM 名称）。
 
 ---
 
