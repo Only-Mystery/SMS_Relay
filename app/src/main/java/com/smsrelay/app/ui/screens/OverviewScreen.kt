@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.smsrelay.app.contracts.BridgeConnectionState
+import com.smsrelay.app.contracts.BridgeStatus
 import com.smsrelay.app.contracts.HealthReport
 import com.smsrelay.app.contracts.RelayStats
 import com.smsrelay.app.model.AppSettings
@@ -80,6 +82,7 @@ fun OverviewScreen(
     recentLogs: List<ForwardLog>,
     isSimulating: Boolean,
     isRefreshingHealth: Boolean,
+    bridgeState: BridgeConnectionState = BridgeConnectionState(),
     onToggleMaster: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -88,6 +91,7 @@ fun OverviewScreen(
     onOpenPowerSettings: () -> Unit = {},
     onTriggerSimulatedSms: () -> Unit,
     onRefreshHealth: () -> Unit,
+    onReconnectPingBridge: () -> Unit = {},
     onNavigateToLogs: () -> Unit,
     onNavigateToChannels: () -> Unit,
     onOtpCopied: (String) -> Unit,
@@ -115,7 +119,9 @@ fun OverviewScreen(
                 deviceAlias = settings.deviceAlias,
                 activeChannels = stats.enabledChannelCount,
                 activeRules = stats.enabledRuleCount,
-                onToggleMaster = onToggleMaster
+                bridgeState = bridgeState,
+                onToggleMaster = onToggleMaster,
+                onReconnectPingBridge = onReconnectPingBridge
             )
         }
 
@@ -334,7 +340,9 @@ private fun HeroServiceCard(
     deviceAlias: String,
     activeChannels: Int,
     activeRules: Int,
-    onToggleMaster: (Boolean) -> Unit
+    bridgeState: BridgeConnectionState,
+    onToggleMaster: (Boolean) -> Unit,
+    onReconnectPingBridge: () -> Unit
 ) {
     val gradient = if (masterEnabled) {
         Brush.linearGradient(colors = listOf(BrandIndigoDeep, BrandIndigo, BrandCyan))
@@ -424,6 +432,74 @@ private fun HeroServiceCard(
                     }
                 )
                 HeroBadge(text = "信递 SmsRelay")
+            }
+
+            if (bridgeState.status != BridgeStatus.DISABLED) {
+                val canReconnect = bridgeState.status == BridgeStatus.ERROR ||
+                    bridgeState.status == BridgeStatus.RECONNECTING
+                val dotColor = when (bridgeState.status) {
+                    BridgeStatus.CONNECTED -> Color(0xFF34D399)
+                    BridgeStatus.CONNECTING -> Color(0xFFCBD5E1)
+                    BridgeStatus.RECONNECTING -> Color(0xFFFBBF24)
+                    BridgeStatus.ERROR -> Color(0xFFF87171)
+                    BridgeStatus.DISABLED -> Color.Transparent
+                }
+                val pingStatusText = when (bridgeState.status) {
+                    BridgeStatus.CONNECTED -> "企微 Ping：已连接"
+                    BridgeStatus.CONNECTING -> "企微 Ping：连接中"
+                    BridgeStatus.RECONNECTING -> "企微 Ping：重连中"
+                    BridgeStatus.ERROR -> {
+                        val detail = bridgeState.lastError?.takeIf { it.isNotBlank() }
+                        if (detail != null) "企微 Ping：异常 · $detail" else "企微 Ping：异常"
+                    }
+                    BridgeStatus.DISABLED -> ""
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .then(
+                            if (canReconnect) Modifier.clickable(onClick = onReconnectPingBridge) else Modifier
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = pingStatusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.95f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (canReconnect) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "重连企微 Ping",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "重连",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
     }

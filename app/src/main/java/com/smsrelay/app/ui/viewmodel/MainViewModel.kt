@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.smsrelay.app.AppContainer
 import com.smsrelay.app.AppContainerHolder
 import com.smsrelay.app.contracts.BatterySnapshot
+import com.smsrelay.app.contracts.BridgeConnectionState
 import com.smsrelay.app.contracts.HealthReport
 import com.smsrelay.app.contracts.ImportSummary
 import com.smsrelay.app.contracts.RelayStats
@@ -66,6 +67,9 @@ class MainViewModel(
 
     val stats: StateFlow<RelayStats> =
         container?.repository?.stats ?: MutableStateFlow(RelayStats())
+
+    val bridgeState: StateFlow<BridgeConnectionState> =
+        container?.pingBridgeController?.state ?: MutableStateFlow(BridgeConnectionState())
 
     private val _healthReport = MutableStateFlow<HealthReport?>(null)
     val healthReport: StateFlow<HealthReport?> = _healthReport.asStateFlow()
@@ -144,6 +148,12 @@ class MainViewModel(
                 }
             _isRefreshingHealth.value = false
         }
+    }
+
+    fun reconnectPingBridge() {
+        val controller = container?.pingBridgeController ?: return
+        controller.reconnectNow()
+        emitMessage("正在重连企微 Ping 服务")
     }
 
     fun updateMasterEnabled(enabled: Boolean) {

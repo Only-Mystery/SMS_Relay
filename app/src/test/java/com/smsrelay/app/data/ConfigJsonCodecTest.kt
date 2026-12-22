@@ -45,7 +45,10 @@ class ConfigJsonCodecTest {
                 agentId = "1000002",
                 corpSecret = "wecom-corp-secret-xyz",
                 toUser = "zhangsan|lisi",
-                apiBaseUrl = "https://wecom-proxy.example.com"
+                apiBaseUrl = "https://wecom-proxy.example.com",
+                pingEnabled = true,
+                bridgeWsUrl = "wss://bridge.example.com/ws",
+                bridgeSecret = "bridge-secret-12345"
             ),
             ChannelPayload.WeComBot(
                 webhookUrl = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc",
@@ -235,7 +238,11 @@ class ConfigJsonCodecTest {
                     corpId = "ww123",
                     agentId = "1000001",
                     corpSecret = "wecom-top-secret",
-                    toUser = "@all"
+                    toUser = "@all",
+                    apiBaseUrl = "https://wecom-proxy.example.com",
+                    pingEnabled = true,
+                    bridgeWsUrl = "wss://wecom-proxy.example.com/ws",
+                    bridgeSecret = "bridge-top-secret"
                 )
             ),
             ChannelConfig(
@@ -265,6 +272,7 @@ class ConfigJsonCodecTest {
         assertFalse(redactedJson.contains("999:TOP_SECRET"))
         assertFalse(redactedJson.contains("my-proxy-password"))
         assertFalse(redactedJson.contains("wecom-top-secret"))
+        assertFalse(redactedJson.contains("bridge-top-secret"))
         assertFalse(redactedJson.contains("feishu-top-secret"))
         assertFalse(redactedJson.contains("Bearer secret-jwt"))
         assertFalse(redactedJson.contains("sid=xyz"))
@@ -280,7 +288,10 @@ class ConfigJsonCodecTest {
 
         val wecom = decoded.channels[1].payload as ChannelPayload.WeComApp
         assertEquals(ConfigJsonCodec.REDACTED_PLACEHOLDER, wecom.corpSecret)
+        assertEquals(ConfigJsonCodec.REDACTED_PLACEHOLDER, wecom.bridgeSecret)
         assertEquals("ww123", wecom.corpId)
+        assertTrue(wecom.pingEnabled)
+        assertEquals("wss://wecom-proxy.example.com/ws", wecom.bridgeWsUrl)
 
         val feishu = decoded.channels[2].payload as ChannelPayload.FeishuBot
         assertEquals(ConfigJsonCodec.REDACTED_PLACEHOLDER, feishu.signSecret)
@@ -299,11 +310,84 @@ class ConfigJsonCodecTest {
         assertEquals("999:TOP_SECRET", restoredTg.botToken)
         assertEquals("my-proxy-password", restoredTg.proxyPassword)
 
+        val restoredWeCom = ConfigJsonCodec.restoreRedactedSecrets(wecom, channels[1].payload) as ChannelPayload.WeComApp
+        assertEquals("wecom-top-secret", restoredWeCom.corpSecret)
+        assertEquals("bridge-top-secret", restoredWeCom.bridgeSecret)
+
         val restoredHook = ConfigJsonCodec.restoreRedactedSecrets(hook, channels[3].payload) as ChannelPayload.GenericWebhook
         val restoredHeaders = JSONObject(restoredHook.headersJson)
         assertEquals("Bearer secret-jwt", restoredHeaders.getString("Authorization"))
         assertEquals("sid=xyz", restoredHeaders.getString("Cookie"))
         assertEquals("tok123", restoredHeaders.getString("X-Auth-Token"))
         assertEquals("trace-1", restoredHeaders.getString("X-Trace-Id"))
+    }
+
+    @Test
+    fun decodeLegacyWeComAppDefaultsPingFields() {
+        val legacyJson = JSONObject()
+            .put("corpId", "ww-legacy")
+            .put("agentId", "1000009")
+            .put("corpSecret", "legacy-secret")
+            .put("toUser", "@all")
+            .put("apiBaseUrl", "https://wecom.example.com")
+
+        val decoded = ConfigJsonCodec.payloadFromJson(ChannelType.WECOM_APP, legacyJson) as ChannelPayload.WeComApp
+        assertFalse(decoded.pingEnabled)
+        assertEquals("", decoded.bridgeWsUrl)
+        assertEquals("", decoded.bridgeSecret)
+    }
+
+    @Test
+    fun weComAppResolveBridgeWsUrlHandlesExplicitDerivedAndOfficialHosts() {
+        assertEquals(
+            "wss://custom.bridge.example.com/ws",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "https://other.example.com",
+                bridgeWsUrl = "  wss://custom.bridge.example.com/ws/  "
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "wss://wecom.example.com/ws",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "https://wecom.example.com/anything/path"
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "ws://192.168.1.10:8080/ws",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "http://192.168.1.10:8080"
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "ws://bridge.local:8787/ws",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "http://bridge.local:8787/proxy/"
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = ChannelPayload.WeComApp.DEFAULT_API_BASE_URL
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "https://qyapi.weixin.qq.com/cgi-bin"
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = "https://wecom.example.com",
+                bridgeWsUrl = "wss://qyapi.weixin.qq.com/ws"
+            ).resolveBridgeWsUrl()
+        )
+        assertEquals(
+            "",
+            ChannelPayload.WeComApp(
+                apiBaseUrl = ""
+            ).resolveBridgeWsUrl()
+        )
     }
 }

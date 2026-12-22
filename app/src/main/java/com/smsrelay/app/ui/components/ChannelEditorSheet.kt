@@ -245,6 +245,12 @@ fun ChannelEditorSheet(
     var wcCorpSecret by remember(existing) { mutableStateOf(initWeComApp?.corpSecret ?: "") }
     var wcToUser by remember(existing) { mutableStateOf(initWeComApp?.toUser ?: ChannelPayload.WeComApp.DEFAULT_TO_USER) }
     var wcApiBaseUrl by remember(existing) { mutableStateOf(initWeComApp?.apiBaseUrl ?: ChannelPayload.WeComApp.DEFAULT_API_BASE_URL) }
+    var wcPingEnabled by remember(existing) { mutableStateOf(initWeComApp?.pingEnabled ?: false) }
+    var wcBridgeWsUrl by remember(existing) { mutableStateOf(initWeComApp?.bridgeWsUrl ?: "") }
+    var wcBridgeSecret by remember(existing) { mutableStateOf(initWeComApp?.bridgeSecret ?: "") }
+    var showWcPingSection by remember(existing) {
+        mutableStateOf(initWeComApp?.pingEnabled == true)
+    }
 
     // WeCom Bot fields
     val initWeComBot = existing?.payload as? ChannelPayload.WeComBot
@@ -299,13 +305,33 @@ fun ChannelEditorSheet(
                     validationError = "请填写 CorpID、AgentId 和 Secret"
                     return null
                 }
-                ChannelPayload.WeComApp(
+                val effectiveApiBaseUrl = wcApiBaseUrl.trim().ifBlank { ChannelPayload.WeComApp.DEFAULT_API_BASE_URL }
+                val trimmedBridgeWsUrl = wcBridgeWsUrl.trim()
+                val trimmedBridgeSecret = wcBridgeSecret.trim()
+                val candidatePayload = ChannelPayload.WeComApp(
                     corpId = wcCorpId.trim(),
                     agentId = wcAgentId.trim(),
                     corpSecret = wcCorpSecret.trim(),
                     toUser = wcToUser.trim().ifBlank { ChannelPayload.WeComApp.DEFAULT_TO_USER },
-                    apiBaseUrl = wcApiBaseUrl.trim().ifBlank { ChannelPayload.WeComApp.DEFAULT_API_BASE_URL }
+                    apiBaseUrl = effectiveApiBaseUrl,
+                    pingEnabled = wcPingEnabled,
+                    bridgeWsUrl = trimmedBridgeWsUrl,
+                    bridgeSecret = trimmedBridgeSecret
                 )
+                if (wcPingEnabled) {
+                    if (trimmedBridgeSecret.isBlank()) {
+                        validationError = "启用远程 Ping 请填写 Bridge 鉴权密钥"
+                        return null
+                    }
+                    val resolvedWs = candidatePayload.resolveBridgeWsUrl()
+                    if (!resolvedWs.startsWith("ws://", ignoreCase = true) &&
+                        !resolvedWs.startsWith("wss://", ignoreCase = true)
+                    ) {
+                        validationError = "请填写有效的自定义反代域名或 Bridge WebSocket 地址 (ws:// 或 wss://)"
+                        return null
+                    }
+                }
+                candidatePayload
             }
             ChannelType.WECOM_BOT -> {
                 if (!wcbUrl.trim().startsWith("http")) {
@@ -636,13 +662,150 @@ fun ChannelEditorSheet(
                     )
                     OutlinedTextField(
                         value = wcApiBaseUrl,
-                        onValueChange = { wcApiBaseUrl = it },
+                        onValueChange = { wcApiBaseUrl = it; validationError = null },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("API 地址（支持反代）") },
                         placeholder = { Text(ChannelPayload.WeComApp.DEFAULT_API_BASE_URL) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp)
                     )
+
+                    // Collapsible remote Ping / Pong inspection section
+                    val effectiveWcApiBase = wcApiBaseUrl.trim().ifBlank { ChannelPayload.WeComApp.DEFAULT_API_BASE_URL }
+                    val derivedBridgeWsUrl = ChannelPayload.WeComApp(
+                        apiBaseUrl = effectiveWcApiBase,
+                        bridgeWsUrl = ""
+                    ).resolveBridgeWsUrl()
+                    val resolvedBridgeWsUrl = ChannelPayload.WeComApp(
+                        apiBaseUrl = effectiveWcApiBase,
+                        bridgeWsUrl = wcBridgeWsUrl
+                    ).resolveBridgeWsUrl()
+                    val hasValidResolvedWs = resolvedBridgeWsUrl.startsWith("ws://", ignoreCase = true) ||
+                        resolvedBridgeWsUrl.startsWith("wss://", ignoreCase = true)
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, SmsRelayThemeTokens.colors.cardBorder)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showWcPingSection = !showWcPingSection }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "远程 Ping / Pong 巡检",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (wcPingEnabled) {
+                                        StatusPill(
+                                            text = "已启用",
+                                            color = SmsRelayThemeTokens.colors.success,
+                                            backgroundColor = SmsRelayThemeTokens.colors.successContainer
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = if (showWcPingSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            AnimatedVisibility(visible = showWcPingSection) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp)
+                                        .padding(bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "启用企微远程 Ping 巡检",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "开启后在企微微信插件发送 Ping 或 Ping <设备名> 可实时查看本机状态",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = wcPingEnabled,
+                                            onCheckedChange = {
+                                                wcPingEnabled = it
+                                                validationError = null
+                                            }
+                                        )
+                                    }
+
+                                    AnimatedVisibility(visible = wcPingEnabled) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            SecretOutlinedTextField(
+                                                value = wcBridgeSecret,
+                                                onValueChange = { wcBridgeSecret = it; validationError = null },
+                                                label = "Bridge 鉴权密钥",
+                                                placeholder = "与 VPS Bridge 的 BRIDGE_SECRET 一致"
+                                            )
+                                            OutlinedTextField(
+                                                value = wcBridgeWsUrl,
+                                                onValueChange = { wcBridgeWsUrl = it; validationError = null },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                label = { Text("Bridge WebSocket 地址（可选）") },
+                                                placeholder = {
+                                                    Text(
+                                                        text = derivedBridgeWsUrl.ifBlank { "wss://wecom.example.com/ws" },
+                                                        color = SmsRelayThemeTokens.colors.textTertiary
+                                                    )
+                                                },
+                                                supportingText = {
+                                                    when {
+                                                        hasValidResolvedWs -> {
+                                                            Text(
+                                                                text = "生效地址：$resolvedBridgeWsUrl",
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        wcBridgeWsUrl.isBlank() -> {
+                                                            Text(
+                                                                text = "当前 API 为官方域名 qyapi.weixin.qq.com，请填写自定义反代域名或上方 Bridge WebSocket 地址",
+                                                                color = SmsRelayThemeTokens.colors.warning
+                                                            )
+                                                        }
+                                                        else -> {
+                                                            Text(
+                                                                text = "请填写有效的非官方域名 Bridge WebSocket 地址（以 ws:// 或 wss:// 开头）",
+                                                                color = MaterialTheme.colorScheme.error
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 ChannelType.WECOM_BOT -> {

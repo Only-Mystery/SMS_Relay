@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-10B981?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2%20%C2%B7%20Jetpack%20Compose-2563EB?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Design-Material%203-0891B2?style=flat-square" alt="Material 3" />
-  <a href="https://github.com/Only-Mystery/SMS_Relay/releases"><img src="https://img.shields.io/badge/Release-v1.0.1-1D4ED8?style=flat-square&logo=github&logoColor=white" alt="Release v1.0.1" /></a>
+  <a href="https://github.com/Only-Mystery/SMS_Relay/releases"><img src="https://img.shields.io/badge/Release-v1.1.0-1D4ED8?style=flat-square&logo=github&logoColor=white" alt="Release v1.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-64748B?style=flat-square" alt="GPLv3" /></a>
 </p>
 
@@ -266,7 +266,7 @@ flowchart LR
 | 通道 | 核心能力 |
 | --- | --- |
 | **Telegram Bot** | HTML / MarkdownV2 / 纯文本、自定义 API 反代地址（兼容 Cloudflare Worker）、HTTP / SOCKS5 代理及认证、静默发送 |
-| **企业微信自建应用** | 直推个人微信（配合「微信插件」）、`access_token` 线程安全缓存与过期自动刷新重发（`40001`/`40014`/`42001`）、自定义固定 IP 反代地址绕过 `60020` 可信 IP 白名单 |
+| **企业微信自建应用** | 直推个人微信（配合「微信插件」）、`access_token` 线程安全缓存与过期自动刷新重发（`40001`/`40014`/`42001`）、自定义固定 IP 反代地址绕过 `60020` 可信 IP 白名单、支持企微微信插件远程 Ping / Pong 多机巡检 |
 | **企业微信群机器人** | 支持 `markdown` / `text` 两种消息格式 |
 | **飞书自定义机器人** | 支持 HMAC-SHA256 签名校验、按事件配色的 `interactive` 富文本卡片（含验证码高亮横幅） |
 | **通用自定义 Webhook** | 支持 `POST`（JSON 安全转义 / 文本）与 `GET`（URL 编码）、自定义 Headers，内置 **Bark / Server酱 / 钉钉 / PushPlus** 一键预设 |
@@ -293,9 +293,9 @@ flowchart LR
 
 ### 下载预编译 Release APK
 
-前往 **[GitHub Releases](https://github.com/Only-Mystery/SMS_Relay/releases)** 下载最新版签名压缩安装包（如 `SmsRelay-v1.0.1-release.apk`，约 1.8 MB），直接在手机上安装，或通过 ADB 安装（使用 `-r` 可保留已有配置与日志）：
+前往 **[GitHub Releases](https://github.com/Only-Mystery/SMS_Relay/releases)** 下载最新版签名压缩安装包（如 `SmsRelay-v1.1.0-release.apk`，约 1.8 MB），直接在手机上安装，或通过 ADB 安装（使用 `-r` 可保留已有配置与日志）：
 ```bash
-adb install -r SmsRelay-v1.0.1-release.apk
+adb install -r SmsRelay-v1.1.0-release.apk
 ```
 
 ### 从源码本地构建
@@ -415,6 +415,18 @@ adb install -r SmsRelay-v1.0.1-release.apk
    将服务器公网 IPv4（`curl ifconfig.me`）填入自建应用详情页的 **「开发者接口 → 企业可信 IP」**。
 4. **填入信递**：填写 `CorpID`、`AgentId`、`Secret`、`ToUser`（默认 `@all`）及反代地址（如 `https://wecom.example.com`，不加 `/cgi-bin`）→ 点击 **「发送测试」**。
 
+##### 企微微信插件远程 Ping / Pong 巡检（可选）
+配合部署在固定 IP VPS 上的轻量级零依赖 Go 桥接服务（[`bridge/README.md`](bridge/README.md)），可在个人微信「微信插件」或企业微信中直接发送指令，实时查看一台或多台备用机的运行健康状态（纯文本 + Emoji 排版，完整兼容微信插件；巡检过程与短信转发完全隔离，不写入转发日志，也不计入今日转发统计）：
+
+- **支持指令**（不区分大小写）：
+  - `Ping`：并发巡检全部已注册设备，返回**摘要视图**（在线状态、电量、RTT 延迟、SIM 卡状态、今日转发统计与异常提醒）。
+  - `Ping <设备名>`（支持空格指定多台）：命中单台设备时返回**完整健康体检详情**（设备型号与版本、运行时长、三重监听与熄屏守护状态、双卡运营商/网络制式、Wi-Fi/流量与权限省电体检等）；命中多台时返回摘要视图。
+  - `Help`：查看指令说明与所有已注册设备及当前在线状态。
+  - `Forget <设备名>`：从服务端持久化列表中移除已下线的旧设备记录。
+- **App 端开启方式**：在「企业微信自建应用」通道编辑器中展开 **「远程 Ping / Pong 巡检」**，打开 **「启用企微远程 Ping 巡检」**，填写与 VPS 端一致的 **Bridge 鉴权密钥**（`BRIDGE_SECRET`）。**Bridge WebSocket 地址**可留空，应用会依据上方的 `API 地址` 自动推导（`https://wecom.example.com` → `wss://wecom.example.com/ws`，自定义端口 HTTP 反代如 `http://wecom.example.com:8080` → `ws://wecom.example.com:8080/ws`），也可手动覆盖。
+- **回调配置要点**：企业微信管理后台「接收消息 → 设置 API 接收」的 URL **必须填写 `/wecom/callback`**（如 `https://wecom.example.com/wecom/callback`，切勿误填 `/healthz`，否则会提示 `openapi回调地址请求不通过`）；请先在企微页面生成 `Token` 与 `EncodingAESKey`、填入 VPS 配置并启动 `smsrelay-bridge` + 重载 Nginx，最后再回到企微后台点击 **保存**。
+- **完整部署指南**：Go + systemd、Docker 与宝塔面板（BT Panel）Nginx 反向代理配置详见 [`bridge/README.md`](bridge/README.md)。
+
 #### 3. 企业微信群机器人 / 飞书自定义机器人 / 通用 Webhook
 - **企业微信群机器人**：在群内添加机器人获取 Webhook URL，支持 `markdown` / `text`。
 - **飞书自定义机器人**：填写 Webhook URL，可选填写安全设置的签名密钥（`signSecret`），内置 HMAC-SHA256 自动加签与事件配色卡片。
@@ -452,8 +464,10 @@ app/src/main/java/com/smsrelay/app/
 ├── push/        # 5 大推送通道与 OkHttp 工厂（Telegram / WeComApp / WeComBot / FeishuBot / GenericWebhook）
 ├── data/        # SQLite 持久化仓库与 JSON 导入导出编解码（RelayDatabaseHelper / ConfigJsonCodec / DefaultRelayRepository）
 ├── receiver/    # 广播接收器（SmsReceiver / CallStateReceiver / BootReceiver / ScreenOffWakeupReceiver）
-├── service/     # 前台服务、三重监听、熄屏锁与离线重试（RelayForegroundService / SmsContentObserver / SmsNotificationListenerService / WakeLockGuard / BatteryMonitor / EventPipeline / ForwardWorker）
+├── service/     # 前台服务、三重监听、熄屏锁、远程 Ping 桥接与离线重试（RelayForegroundService / SmsContentObserver / SmsNotificationListenerService / WakeLockGuard / BatteryMonitor / TelemetryCollector / WeComPingBridgeManager / EventPipeline / ForwardWorker）
 └── ui/          # Jetpack Compose Material 3 界面（theme / components / viewmodel / screens）
+
+bridge/          # 配套零依赖 Go 企业微信远程 Ping / Pong 巡检桥接服务（含 Dockerfile / systemd / Nginx 示例）
 ```
 
 ---
@@ -466,6 +480,7 @@ app/src/main/java/com/smsrelay/app/
 | 亮屏转发正常，黑屏不转发 | 确认「设置 → 熄屏防休眠守护」已开启；关闭系统省电模式；在系统启动管理中将信递设为「手动管理」并允许后台活动 |
 | Telegram 测试超时 | 避免使用国内受阻的 `*.workers.dev`，改为给 Cloudflare Worker 绑定自己的域名（Custom Domain） |
 | 企微自建应用报 `60020` | 出口 IP 未加入企微可信 IP 白名单，需通过固定公网 IP 服务器反代并在后台填写该 IPv4 |
+| 企微远程 Ping 回调报 `openapi回调地址请求不通过` | 确认企微「设置 API 接收」URL 以 `/wecom/callback` 结尾（而非 `/healthz`），且已先将 `Token`/`EncodingAESKey` 写入服务端配置、启动 `smsrelay-bridge` 并重载 Nginx 后再点击保存 |
 | 模拟短信正常但真实短信无记录 | 检查首页权限体检卡是否全部就绪，以及「设置 → 监听事件 → 监听短信」是否开启 |
 
 ---

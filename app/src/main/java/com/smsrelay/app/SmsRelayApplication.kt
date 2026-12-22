@@ -21,6 +21,7 @@ class SmsRelayApplication : Application() {
         appScope.launch {
             try {
                 container.relayRepository.ensureLoaded()
+                container.pingBridgeController.start()
                 if (container.repository.settings.value.masterEnabled) {
                     RelayForegroundService.start(this@SmsRelayApplication)
                 }

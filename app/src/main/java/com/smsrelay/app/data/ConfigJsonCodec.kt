@@ -79,6 +79,9 @@ object ConfigJsonCodec {
                 obj.put("corpSecret", maybeRedact(payload.corpSecret, redactSecrets))
                 obj.put("toUser", payload.toUser)
                 obj.put("apiBaseUrl", payload.apiBaseUrl)
+                obj.put("pingEnabled", payload.pingEnabled)
+                obj.put("bridgeWsUrl", payload.bridgeWsUrl)
+                obj.put("bridgeSecret", maybeRedact(payload.bridgeSecret, redactSecrets))
             }
 
             is ChannelPayload.WeComBot -> {
@@ -127,7 +130,10 @@ object ConfigJsonCodec {
             toUser = obj.optCleanString("toUser", ChannelPayload.WeComApp.DEFAULT_TO_USER)
                 .ifBlank { ChannelPayload.WeComApp.DEFAULT_TO_USER },
             apiBaseUrl = obj.optCleanString("apiBaseUrl", ChannelPayload.WeComApp.DEFAULT_API_BASE_URL)
-                .ifBlank { ChannelPayload.WeComApp.DEFAULT_API_BASE_URL }
+                .ifBlank { ChannelPayload.WeComApp.DEFAULT_API_BASE_URL },
+            pingEnabled = obj.optBoolean("pingEnabled", false),
+            bridgeWsUrl = obj.optCleanString("bridgeWsUrl"),
+            bridgeSecret = obj.optCleanString("bridgeSecret")
         )
 
         ChannelType.WECOM_BOT -> ChannelPayload.WeComBot(
@@ -161,7 +167,8 @@ object ConfigJsonCodec {
             )
 
             incoming is ChannelPayload.WeComApp && existing is ChannelPayload.WeComApp -> incoming.copy(
-                corpSecret = if (isRedactedValue(incoming.corpSecret)) existing.corpSecret else incoming.corpSecret
+                corpSecret = if (isRedactedValue(incoming.corpSecret)) existing.corpSecret else incoming.corpSecret,
+                bridgeSecret = if (isRedactedValue(incoming.bridgeSecret)) existing.bridgeSecret else incoming.bridgeSecret
             )
 
             incoming is ChannelPayload.FeishuBot && existing is ChannelPayload.FeishuBot -> incoming.copy(

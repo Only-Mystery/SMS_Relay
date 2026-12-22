@@ -1,0 +1,24 @@
+[Unit]
+Description=SmsRelay WeCom Ping/Pong Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smsrelay
+Group=smsrelay
+WorkingDirectory=/var/lib/smsrelay-bridge
+EnvironmentFile=/etc/smsrelay-bridge.env
+ExecStart=/usr/local/bin/smsrelay-bridge
+Restart=always
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/smsrelay-bridge
+
+[Install]
+WantedBy=multi-user.target

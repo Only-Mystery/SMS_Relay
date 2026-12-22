@@ -15,7 +15,24 @@ data class SimSlotInfo(
     val subscriptionId: Int,
     val carrierName: String,
     val displayName: String,
-    val number: String = ""
+    val number: String = "",
+    val simState: String = SIM_STATE_UNKNOWN,
+    val networkType: String = "",
+    val active: Boolean = true
+) {
+    companion object {
+        const val SIM_STATE_READY = "READY"
+        const val SIM_STATE_ABSENT = "ABSENT"
+        const val SIM_STATE_NOT_READY = "NOT_READY"
+        const val SIM_STATE_LOCKED = "LOCKED"
+        const val SIM_STATE_ERROR = "ERROR"
+        const val SIM_STATE_UNKNOWN = "UNKNOWN"
+    }
+}
+
+data class NetworkSnapshot(
+    val type: String = "未连接",
+    val connected: Boolean = false
 )
 
 data class BatterySnapshot(
@@ -46,6 +63,7 @@ interface DeviceHealthProvider {
     fun checkHealth(): HealthReport
     fun readSimSlots(): List<SimSlotInfo>
     fun readBatterySnapshot(): BatterySnapshot
+    fun readNetworkSnapshot(): NetworkSnapshot = NetworkSnapshot()
     fun openHuaweiStartupManager(context: Context): Boolean
     fun openBatteryOptimizationSettings(context: Context): Boolean
     fun openNotificationListenerSettings(context: Context): Boolean

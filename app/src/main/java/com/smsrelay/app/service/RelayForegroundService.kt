@@ -58,9 +58,13 @@ class RelayForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
+        serviceStartedAtMs = System.currentTimeMillis()
         _isServiceRunning.value = true
         ensureNotificationChannel()
         startForegroundInternal(buildNotification(RelayStats(), AppSettings()))
+
+        // Ensure remote WeCom Ping/Pong bridge stays active alongside the service.
+        AppContainerHolder.instance?.pingBridgeController?.start()
 
         // Layer 1 (backup to manifest receiver): dynamic SMS_RECEIVED BroadcastReceiver.
         try {
@@ -164,6 +168,7 @@ class RelayForegroundService : Service() {
         serviceScope.cancel()
         if (activeInstance === this) {
             activeInstance = null
+            serviceStartedAtMs = 0L
         }
         _isServiceRunning.value = false
         super.onDestroy()
@@ -306,6 +311,7 @@ class RelayForegroundService : Service() {
             scheduleWakeupAlarm(this)
         }
         smsContentObserver?.scanNewMessages()
+        AppContainerHolder.instance?.pingBridgeController?.onWakeupPulse()
     }
 
     private fun startForegroundInternal(notification: Notification) {
@@ -405,6 +411,10 @@ class RelayForegroundService : Service() {
 
         @Volatile
         private var activeInstance: RelayForegroundService? = null
+
+        @Volatile
+        var serviceStartedAtMs: Long = 0L
+            private set
 
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()

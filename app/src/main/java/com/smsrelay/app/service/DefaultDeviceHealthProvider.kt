@@ -6,16 +6,20 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.smsrelay.app.contracts.BatterySnapshot
 import com.smsrelay.app.contracts.DeviceHealthProvider
 import com.smsrelay.app.contracts.HealthReport
+import com.smsrelay.app.contracts.NetworkSnapshot
 import com.smsrelay.app.contracts.PermissionStatus
 import com.smsrelay.app.contracts.SimSlotInfo
 
@@ -152,18 +156,25 @@ class DefaultDeviceHealthProvider(
         return try {
             val subManager = appContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
                 as? SubscriptionManager ?: return emptyList()
+            val telephonyManager = appContext.getSystemService(Context.TELEPHONY_SERVICE)
+                as? TelephonyManager
             val list = subManager.activeSubscriptionInfoList ?: return emptyList()
             list.sortedBy { it.simSlotIndex }.map { info ->
                 val number = readPhoneNumberSafely(subManager, info.subscriptionId) ?: run {
                     @Suppress("DEPRECATION")
                     info.number ?: ""
                 }
+                val simState = readSimStateSafely(telephonyManager, info.simSlotIndex)
+                val networkType = readDataNetworkTypeSafely(telephonyManager, info.subscriptionId)
                 SimSlotInfo(
                     slotIndex = info.simSlotIndex,
                     subscriptionId = info.subscriptionId,
                     carrierName = info.carrierName?.toString().orEmpty(),
                     displayName = info.displayName?.toString().orEmpty(),
-                    number = number
+                    number = number,
+                    simState = simState,
+                    networkType = networkType,
+                    active = true
                 )
             }
         } catch (_: SecurityException) {
@@ -174,6 +185,29 @@ class DefaultDeviceHealthProvider(
     }
 
     override fun readBatterySnapshot(): BatterySnapshot = BatteryMonitor.readSnapshot(appContext)
+
+    override fun readNetworkSnapshot(): NetworkSnapshot {
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as? ConnectivityManager ?: return NetworkSnapshot()
+            val activeNetwork = cm.activeNetwork ?: return NetworkSnapshot()
+            val caps = cm.getNetworkCapabilities(activeNetwork) ?: return NetworkSnapshot()
+            val connected = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            if (!connected) {
+                return NetworkSnapshot(type = "未连接", connected = false)
+            }
+            val type = when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "蜂窝网络"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "以太网"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                else -> "其他网络"
+            }
+            NetworkSnapshot(type = type, connected = true)
+        } catch (_: Throwable) {
+            NetworkSnapshot(type = "未连接", connected = false)
+        }
+    }
 
     override fun openHuaweiStartupManager(context: Context): Boolean {
         val candidates = listOf(
@@ -295,6 +329,75 @@ class DefaultDeviceHealthProvider(
             null
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun readSimStateSafely(
+        telephonyManager: TelephonyManager?,
+        slotIndex: Int
+    ): String {
+        if (telephonyManager == null || slotIndex < 0) return SimSlotInfo.SIM_STATE_UNKNOWN
+        return try {
+            mapSimState(telephonyManager.getSimState(slotIndex))
+        } catch (_: SecurityException) {
+            SimSlotInfo.SIM_STATE_UNKNOWN
+        } catch (_: Throwable) {
+            SimSlotInfo.SIM_STATE_UNKNOWN
+        }
+    }
+
+    private fun readDataNetworkTypeSafely(
+        telephonyManager: TelephonyManager?,
+        subscriptionId: Int
+    ): String {
+        if (telephonyManager == null) return ""
+        return try {
+            val subTelephony = telephonyManager.createForSubscriptionId(subscriptionId)
+            mapNetworkType(subTelephony.dataNetworkType)
+        } catch (_: SecurityException) {
+            ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    companion object {
+        internal fun mapSimState(state: Int): String = when (state) {
+            TelephonyManager.SIM_STATE_READY -> SimSlotInfo.SIM_STATE_READY
+            TelephonyManager.SIM_STATE_ABSENT -> SimSlotInfo.SIM_STATE_ABSENT
+            TelephonyManager.SIM_STATE_NOT_READY -> SimSlotInfo.SIM_STATE_NOT_READY
+            TelephonyManager.SIM_STATE_PIN_REQUIRED,
+            TelephonyManager.SIM_STATE_PUK_REQUIRED,
+            TelephonyManager.SIM_STATE_NETWORK_LOCKED,
+            TelephonyManager.SIM_STATE_PERM_DISABLED -> SimSlotInfo.SIM_STATE_LOCKED
+            TelephonyManager.SIM_STATE_CARD_IO_ERROR,
+            TelephonyManager.SIM_STATE_CARD_RESTRICTED -> SimSlotInfo.SIM_STATE_ERROR
+            else -> SimSlotInfo.SIM_STATE_UNKNOWN
+        }
+
+        @Suppress("DEPRECATION")
+        internal fun mapNetworkType(networkType: Int): String = when (networkType) {
+            TelephonyManager.NETWORK_TYPE_NR -> "5G"
+            TelephonyManager.NETWORK_TYPE_LTE,
+            TelephonyManager.NETWORK_TYPE_IWLAN,
+            19 -> "4G" // 19 = hidden NETWORK_TYPE_LTE_CA
+            TelephonyManager.NETWORK_TYPE_UMTS,
+            TelephonyManager.NETWORK_TYPE_EVDO_0,
+            TelephonyManager.NETWORK_TYPE_EVDO_A,
+            TelephonyManager.NETWORK_TYPE_HSDPA,
+            TelephonyManager.NETWORK_TYPE_HSUPA,
+            TelephonyManager.NETWORK_TYPE_HSPA,
+            TelephonyManager.NETWORK_TYPE_EVDO_B,
+            TelephonyManager.NETWORK_TYPE_EHRPD,
+            TelephonyManager.NETWORK_TYPE_HSPAP,
+            TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G"
+            TelephonyManager.NETWORK_TYPE_GPRS,
+            TelephonyManager.NETWORK_TYPE_EDGE,
+            TelephonyManager.NETWORK_TYPE_CDMA,
+            TelephonyManager.NETWORK_TYPE_1xRTT,
+            TelephonyManager.NETWORK_TYPE_IDEN,
+            TelephonyManager.NETWORK_TYPE_GSM -> "2G"
+            else -> ""
         }
     }
 }

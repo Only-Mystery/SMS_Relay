@@ -2,6 +2,8 @@ package com.smsrelay.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -41,7 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.smsrelay.app.contracts.BridgeConnectionState
+import com.smsrelay.app.contracts.BridgeStatus
 import com.smsrelay.app.model.ChannelConfig
+import com.smsrelay.app.model.ChannelPayload
 import com.smsrelay.app.ui.components.ChannelBadge
 import com.smsrelay.app.ui.components.ChannelIconBox
 import com.smsrelay.app.ui.components.EmptyStateCard
@@ -56,6 +63,7 @@ import com.smsrelay.app.ui.viewmodel.ChannelTestState
 fun ChannelsScreen(
     channels: List<ChannelConfig>,
     testStates: Map<String, ChannelTestState>,
+    bridgeState: BridgeConnectionState = BridgeConnectionState(),
     onAddChannel: () -> Unit,
     onEditChannel: (ChannelConfig) -> Unit,
     onToggleChannel: (String, Boolean) -> Unit,
@@ -119,6 +127,7 @@ fun ChannelsScreen(
                 ChannelCard(
                     channel = channel,
                     testState = testStates[channel.id] ?: ChannelTestState.Idle,
+                    bridgeState = bridgeState,
                     onToggle = { onToggleChannel(channel.id, it) },
                     onTest = { onTestChannel(channel) },
                     onEdit = { onEditChannel(channel) },
@@ -157,10 +166,12 @@ fun ChannelsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChannelCard(
     channel: ChannelConfig,
     testState: ChannelTestState,
+    bridgeState: BridgeConnectionState,
     onToggle: (Boolean) -> Unit,
     onTest: () -> Unit,
     onEdit: () -> Unit,
@@ -227,26 +238,93 @@ private fun ChannelCard(
             }
         }
 
-        if (statusText != null) {
+        val weComPayload = channel.payload as? ChannelPayload.WeComApp
+        val showPingStatus = weComPayload != null &&
+            weComPayload.pingEnabled &&
+            channel.enabled &&
+            bridgeState.channelId == channel.id &&
+            bridgeState.status != BridgeStatus.DISABLED
+
+        if (statusText != null || showPingStatus) {
             Spacer(modifier = Modifier.height(10.dp))
-            StatusPill(
-                text = statusText,
-                color = when (isSuccess) {
-                    true -> ext.success
-                    false -> ext.danger
-                    null -> MaterialTheme.colorScheme.primary
-                },
-                backgroundColor = when (isSuccess) {
-                    true -> ext.successContainer
-                    false -> ext.dangerContainer
-                    null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                },
-                leadingIcon = when (isSuccess) {
-                    true -> Icons.Rounded.CheckCircle
-                    false -> Icons.Rounded.ErrorOutline
-                    null -> null
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (statusText != null) {
+                    StatusPill(
+                        text = statusText,
+                        color = when (isSuccess) {
+                            true -> ext.success
+                            false -> ext.danger
+                            null -> MaterialTheme.colorScheme.primary
+                        },
+                        backgroundColor = when (isSuccess) {
+                            true -> ext.successContainer
+                            false -> ext.dangerContainer
+                            null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                        },
+                        leadingIcon = when (isSuccess) {
+                            true -> Icons.Rounded.CheckCircle
+                            false -> Icons.Rounded.ErrorOutline
+                            null -> null
+                        }
+                    )
                 }
-            )
+                if (showPingStatus) {
+                    val (pingLabel, pingFg, pingBg, pingIcon) = when (bridgeState.status) {
+                        BridgeStatus.CONNECTED -> Quadruple(
+                            "Ping 已连接",
+                            ext.success,
+                            ext.successContainer,
+                            Icons.Rounded.Wifi
+                        )
+                        BridgeStatus.CONNECTING -> Quadruple(
+                            "Ping 连接中",
+                            ext.onNeutralContainer,
+                            ext.neutralContainer,
+                            Icons.Rounded.Sync
+                        )
+                        BridgeStatus.RECONNECTING -> Quadruple(
+                            "Ping 重连中",
+                            ext.warning,
+                            ext.warningContainer,
+                            Icons.Rounded.Sync
+                        )
+                        BridgeStatus.ERROR -> Quadruple(
+                            "Ping 异常",
+                            ext.danger,
+                            ext.dangerContainer,
+                            Icons.Rounded.ErrorOutline
+                        )
+                        BridgeStatus.DISABLED -> Quadruple(
+                            "",
+                            ext.onNeutralContainer,
+                            ext.neutralContainer,
+                            Icons.Rounded.Sync
+                        )
+                    }
+                    StatusPill(
+                        text = pingLabel,
+                        color = pingFg,
+                        backgroundColor = pingBg,
+                        leadingIcon = pingIcon
+                    )
+                }
+            }
+            if (showPingStatus &&
+                bridgeState.status == BridgeStatus.ERROR &&
+                !bridgeState.lastError.isNullOrBlank()
+            ) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = bridgeState.lastError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ext.danger,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -296,3 +374,10 @@ private fun ChannelCard(
         }
     }
 }
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+)

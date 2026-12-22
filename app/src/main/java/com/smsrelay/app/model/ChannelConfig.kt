@@ -84,13 +84,53 @@ sealed interface ChannelPayload {
         val agentId: String = "",
         val corpSecret: String = "",
         val toUser: String = DEFAULT_TO_USER,
-        val apiBaseUrl: String = DEFAULT_API_BASE_URL
+        val apiBaseUrl: String = DEFAULT_API_BASE_URL,
+        val pingEnabled: Boolean = false,
+        val bridgeWsUrl: String = "",
+        val bridgeSecret: String = ""
     ) : ChannelPayload {
         override val channelType: ChannelType get() = ChannelType.WECOM_APP
+
+        fun resolveBridgeWsUrl(): String {
+            val explicit = bridgeWsUrl.trim().trimEnd('/')
+            if (explicit.isNotEmpty()) {
+                val explicitHost = try {
+                    java.net.URI(explicit).host
+                } catch (_: Exception) {
+                    null
+                }
+                if (explicitHost != null && explicitHost.equals(OFFICIAL_WECOM_HOST, ignoreCase = true)) {
+                    return ""
+                }
+                return explicit
+            }
+            val base = apiBaseUrl.trim().trimEnd('/')
+            if (base.isEmpty() || base.equals(DEFAULT_API_BASE_URL, ignoreCase = true)) {
+                return ""
+            }
+            return try {
+                val uri = java.net.URI(base)
+                val scheme = uri.scheme?.lowercase() ?: return ""
+                val host = uri.host?.takeIf { it.isNotBlank() } ?: return ""
+                if (host.equals(OFFICIAL_WECOM_HOST, ignoreCase = true)) {
+                    return ""
+                }
+                val wsScheme = when (scheme) {
+                    "https", "wss" -> "wss"
+                    "http", "ws" -> "ws"
+                    else -> return ""
+                }
+                val portPart = if (uri.port != -1) ":${uri.port}" else ""
+                "$wsScheme://$host$portPart/ws"
+            } catch (_: Exception) {
+                ""
+            }
+        }
 
         companion object {
             const val DEFAULT_TO_USER = "@all"
             const val DEFAULT_API_BASE_URL = "https://qyapi.weixin.qq.com"
+            private const val OFFICIAL_WECOM_HOST = "qyapi.weixin.qq.com"
         }
     }
 

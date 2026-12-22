@@ -35,6 +35,11 @@ google-services.json
 # Release artifacts
 releases/
 
+# Bridge server runtime & secrets
+bridge/.env
+bridge/data/
+bridge/smsrelay-bridge
+
 # Logs / temp
 *.log
 *.hprof

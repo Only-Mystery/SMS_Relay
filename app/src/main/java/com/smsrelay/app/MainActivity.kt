@@ -180,6 +180,7 @@ private fun SmsRelayApp(
     val allLogs by viewModel.logs.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val bridgeState by viewModel.bridgeState.collectAsStateWithLifecycle()
     val healthReport by viewModel.healthReport.collectAsStateWithLifecycle()
     val channelTestStates by viewModel.channelTestStates.collectAsStateWithLifecycle()
     val isSimulating by viewModel.isSimulating.collectAsStateWithLifecycle()
@@ -350,6 +351,7 @@ private fun SmsRelayApp(
                     recentLogs = allLogs,
                     isSimulating = isSimulating,
                     isRefreshingHealth = isRefreshingHealth,
+                    bridgeState = bridgeState,
                     onToggleMaster = onToggleMaster,
                     onRequestPermissions = onRequestPermissions,
                     onOpenBatterySettings = onOpenBatterySettings,
@@ -358,6 +360,7 @@ private fun SmsRelayApp(
                     onOpenPowerSettings = onOpenPowerSettings,
                     onTriggerSimulatedSms = { viewModel.triggerSimulatedSms() },
                     onRefreshHealth = { viewModel.refreshHealth() },
+                    onReconnectPingBridge = { viewModel.reconnectPingBridge() },
                     onNavigateToLogs = { currentTab = MainTab.LOGS },
                     onNavigateToChannels = { currentTab = MainTab.CHANNELS },
                     onOtpCopied = { code -> viewModel.emitMessage("已复制验证码 $code") }
@@ -366,6 +369,7 @@ private fun SmsRelayApp(
                 MainTab.CHANNELS -> ChannelsScreen(
                     channels = channels,
                     testStates = channelTestStates,
+                    bridgeState = bridgeState,
                     onAddChannel = { showChannelTypePicker = true },
                     onEditChannel = { ch ->
                         editingChannel = ch
